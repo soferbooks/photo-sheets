@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3f4c">
+<title>Photo Sheets</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+/* VOICE everyday craft tool: calm, tidy, quick to use with one thumb
+   IDEA a 4x6 print laid on a self-healing cutting mat, ruled in inches
+   PICTURE the live sheet itself, as large as the screen allows; each photo pans and pinches in place
+   COLOUR white panels, deep slate-teal mat, coral accent for selection and the main actions
+   TYPE Figtree 800 for the title, Figtree for everything else
+   LAYOUT phone: header, mat, sideways strip of sheets, tabbed bottom panel; 1000px+: sheets | mat | panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#11171c);--panel:light-dark(#f6f7f8,#182128);--line:light-dark(#dfe3e7,#2a353e);--ink:light-dark(#14202a,#e8edf1);--soft:light-dark(#5b6873,#9aa8b3);--mat:#1f3f4c;--acc:#ff4f6d;--accInk:#ffffff;--ok:light-dark(#1d7a4f,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:0 12px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;touch-action:manipulation}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--accInk);font-weight:600}
+button.ghost{border-color:transparent;background:transparent}
+select{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 8px;font-size:16px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"top" "stage" "side" "panel"}
+header{grid-area:top;display:flex;align-items:center;gap:10px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line)}
+.ttl{flex:1;display:grid;gap:1px}
+h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.count{color:var(--soft);font-size:13px;line-height:1.3}
+.count b{color:var(--ink);font-weight:600}
+.count .all{color:var(--ok);font-weight:600}
+.count .warn{color:var(--acc);font-weight:600}
+.hact{display:flex;gap:8px}
+.lbl{display:none}
+.side{grid-area:side;background:var(--panel);border-top:1px solid var(--line);display:flex;gap:8px;padding:8px 12px;overflow-x:auto;scrollbar-width:thin}
+.side h2{display:none}
+.sheets{display:flex;gap:8px}
+.sh{position:relative;flex:none;border:2px solid transparent;border-radius:8px;padding:4px;background:var(--bg);cursor:pointer;display:grid;gap:2px;justify-items:center;align-content:center;min-width:76px}
+.sh.on{border-color:var(--acc)}
+.sh canvas{display:block;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.sh .lab{font-size:13px;display:flex;gap:5px;align-items:center;line-height:1.2}
+.sh .done{color:var(--ok);font-weight:600}
+.newSh{flex:none;min-width:76px;flex-direction:column;gap:2px;font-size:13px}
+.stage{grid-area:stage;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+.mat{position:relative;overflow:hidden;background-color:var(--mat);--in:60px;--ox:0px;--oy:0px;background-image:linear-gradient(rgba(255,255,255,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.13) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:var(--in) var(--in),var(--in) var(--in),calc(var(--in)/4) calc(var(--in)/4),calc(var(--in)/4) calc(var(--in)/4);background-position:var(--ox) var(--oy);touch-action:none}
+.mat.drop{outline:4px dashed var(--acc);outline-offset:-10px}
+.sheet{position:absolute;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.15),0 10px 30px rgba(0,0,0,.35);touch-action:none}
+.ruler{position:absolute;color:rgba(255,255,255,.75);font-size:12px;pointer-events:none}
+.slot{position:absolute;touch-action:none;cursor:grab;background:#f1f3f5;user-select:none;-webkit-user-select:none}
+.slot.empty{background:repeating-linear-gradient(45deg,#f4f5f7 0 8px,#eceef1 8px 16px);outline:1.5px dashed #b9c1c9;outline-offset:-1.5px;cursor:pointer;display:grid;place-items:center;color:#6d7882;font-size:13px;text-align:center;padding:4px;line-height:1.2}
+.slot.sel{outline:3px solid var(--acc);outline-offset:1px;z-index:2}
+.slot.swapsrc{outline:3px dashed var(--acc);outline-offset:1px;z-index:2}
+.slot.over{outline:3px dashed var(--acc);outline-offset:-3px}
+.slot canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.grip{position:absolute;left:4px;top:4px;width:30px;height:30px;border-radius:6px;background:rgba(20,32,42,.78);color:#fff;display:none;place-items:center;cursor:move;z-index:3}
+.empty-card{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:var(--bg);color:var(--ink);border-radius:14px;padding:14px 16px;width:min(560px,calc(100% - 24px));box-shadow:0 10px 30px rgba(0,0,0,.35);display:grid;gap:8px;z-index:5}
+.empty-card p{margin:0;font-size:14px;color:var(--soft)}
+.empty-card b{color:var(--ink)}
+.foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.foot .hint{color:var(--soft);font-size:13px}
+.tools{display:grid;gap:8px;width:100%}
+.zrow{display:flex;align-items:center;gap:8px}
+.zrow input{flex:1}
+.brow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.brow button{flex:none;padding:0 10px}
+.panel{grid-area:panel;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tabs button{border:0;border-radius:0;border-top:3px solid transparent;font-weight:600;color:var(--soft)}
+.tabs button.on{color:var(--ink);border-top-color:var(--acc)}
+.pane{display:none;padding:12px;max-height:38vh;overflow:auto;border-top:1px solid var(--line)}
+.pane.on{display:grid;gap:12px;align-content:start}
+.pane h2{margin:0;font-size:13px;font-weight:600;color:var(--soft)}
+.lays{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.lay{padding:4px;min-height:48px}
+.lay.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.lay svg{display:block;max-width:100%}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:42px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+label.f{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--soft);white-space:nowrap}
+input[type=range]{accent-color:var(--acc);min-height:32px}
+#gap{width:120px}
+input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
+.wait{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px}
+.th{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#ddd;cursor:pointer;border:2px solid transparent}
+.th img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.th .x{position:absolute;right:2px;top:2px;min-height:28px;width:28px;padding:0;border-radius:50%;background:rgba(20,32,42,.8);color:#fff;border:0;font-size:18px}
+.note{font-size:13px;color:var(--soft);margin:0}
+.note b{color:var(--ink)}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.busy{position:absolute;left:12px;right:12px;top:10px;z-index:6;background:var(--bg);border-radius:10px;padding:8px 12px;display:grid;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;font-size:14px;z-index:50;width:max-content;max-width:calc(100% - 24px);display:none;gap:12px;align-items:center}
+.toast.show{display:flex}
+.toast button{background:transparent;color:inherit;border-color:currentColor;min-height:36px}
+.modal{position:fixed;inset:0;background:rgba(10,16,20,.55);z-index:40;display:none;align-items:end;justify-content:center}
+.modal.show{display:flex}
+.card{background:var(--bg);width:min(480px,100%);border-radius:18px 18px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));display:grid;gap:12px}
+.card h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.card .seg{width:100%}
+.card .seg button{flex:1}
+.card > button{width:100%}
+.hidden{display:none!important}
+@media(min-width:600px){.lbl{display:inline}}
+@media(min-width:1000px){
+  .app{grid-template-columns:190px minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top top" "side stage panel"}
+  .side{border-top:0;border-right:1px solid var(--line);flex-direction:column;overflow:auto;padding:12px}
+  .side h2{display:block;margin:0;font-size:13px;font-weight:600;color:var(--soft)}
+  .sheets{flex-direction:column}
+  .sh{width:100%}
+  .newSh{flex-direction:row;min-height:44px}
+  .panel{border-top:0;border-left:1px solid var(--line);background:var(--panel);overflow:auto}
+  .tabs{display:none}
+  .pane{display:grid;gap:12px;align-content:start;max-height:none;border-top:0;border-bottom:1px solid var(--line)}
+  .slot:hover .grip,.slot.sel .grip{display:grid}
+  .slot.empty .grip{display:none}
+  .card{border-radius:18px;margin:auto}
+  .modal{align-items:center}
+  .lays{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="ttl"><h1>Photo sheets</h1><div class="count" id="count">Add photos to begin</div></div>
+    <div class="hact">
+      <button class="pri" id="addBtn" aria-label="Add photos"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add<span class="lbl"> photos</span></span></button>
+      <button id="saveBtn" aria-label="Save or share sheets"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><span class="lbl">Save sheets</span></button>
+    </div>
+    <input type="file" id="file" multiple accept="image/*,.heic,.heif,.zip" class="hidden">
+  </header>
+
+  <aside class="side">
+    <h2>Sheets (4×6)</h2>
+    <div class="sheets" id="sheets"></div>
+    <button class="newSh" id="newSheet"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New sheet</button>
+  </aside>
+
+  <main class="stage">
+    <div class="mat" id="mat">
+      <div class="sheet" id="sheet"></div>
+      <div class="ruler" id="rTop"></div><div class="ruler" id="rLeft"></div>
+      <div class="busy hidden" id="busy"><div class="prog"><i id="progBar"></i></div><p class="note" id="progT"></p></div>
+      <div class="empty-card" id="emptyCard">
+        <strong>Add the photos you want printed</strong>
+        <p><b>On the phone:</b> in Google Photos, select the photos (or a whole album's), tap <b>Share</b>, then <b>Photo Sheets</b>.</p>
+        <p><b>On a computer:</b> in Google Photos, open the album, click <b>⋮</b> → <b>Download all</b>, and drop the zip here.</p>
+        <div class="row"><button class="pri" id="addBtn2">Choose photos</button></div>
+      </div>
+    </div>
+    <div class="foot" id="foot">
+      <span class="hint" id="hint">Tap a photo to adjust it · drag to move · pinch or scroll to zoom</span>
+      <div class="tools hidden" id="slotTools">
+        <div class="zrow">
+          <button id="zOut" aria-label="Zoom out">−</button>
+          <input type="range" id="zoom" min="0" max="1" step="0.001" aria-label="Zoom">
+          <button id="zIn" aria-label="Zoom in">+</button>
+        </div>
+        <div class="brow">
+          <button id="swapBtn">Swap</button>
+          <button id="fitBtn">Whole photo</button>
+          <button id="autoBtn">Auto crop</button>
+          <button id="rotBtn">Rotate</button>
+          <button id="rmBtn">Take off</button>
+          <button class="pri" id="doneBtn">Done</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <section class="panel">
+    <div class="tabs" role="tablist">
+      <button data-p="pLay" role="tab">Layout</button>
+      <button data-p="pWait" role="tab" id="tabWait">Waiting</button>
+      <button data-p="pMore" role="tab">More</button>
+    </div>
+    <div class="pane" id="pLay">
+      <h2>Layout of this sheet</h2>
+      <div class="lays" id="lays" aria-label="Layout"></div>
+      <div class="row">
+        <div class="seg" role="group" aria-label="Orientation"><button id="oL">Landscape</button><button id="oP">Portrait</button></div>
+        <label class="f" for="guides"><input type="checkbox" id="guides">Cut lines</label>
+      </div>
+      <label class="f" for="gap">Cutting gap <input type="range" id="gap" min="0.04" max="0.3" step="0.01"><span id="gapV">1/8"</span></label>
+      <div class="row"><button id="undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Undo</button><button id="delSheet">Delete sheet</button></div>
+    </div>
+    <div class="pane" id="pWait">
+      <h2 id="waitH">Waiting to be placed</h2>
+      <div class="wait" id="wait"></div>
+      <p class="note" id="waitEmpty">Every photo is on a sheet.</p>
+      <button class="pri hidden" id="fillBtn">Put them on sheets</button>
+    </div>
+    <div class="pane" id="pMore">
+      <h2>New sheets use</h2>
+      <div class="row">
+        <select id="defLay" aria-label="Layout for new sheets"></select>
+        <select id="defOri" aria-label="Orientation for new sheets"><option value="auto">Best fit</option><option value="L">Landscape</option><option value="P">Portrait</option></select>
+      </div>
+      <p class="note">“Best fit” turns each new sheet so most photos keep their own shape.</p>
+      <h2>Already printed</h2>
+      <p class="note" id="printedT">Nothing saved yet.</p>
+      <p class="note">A photo counts as printed once its sheet is saved or shared. If it is added again later, even from another album, it is skipped so it isn't printed twice.</p>
+      <div class="row"><button id="clearPrinted">Forget printed list</button><button id="startOver">Start over</button></div>
+      <p class="note">Sheets are 1800×1200 JPGs (300 dpi, exactly 4×6). Order them as 4×6 prints.</p>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="saveDlg">
+  <div class="card" role="dialog" aria-labelledby="saveH">
+    <h2 id="saveH">Save sheets for printing</h2>
+    <div class="seg" role="group" aria-label="Which sheets"><button data-w="new" id="wNew">New</button><button data-w="cur">This sheet</button><button data-w="all">All</button></div>
+    <p class="note" id="saveInfo"></p>
+    <button class="pri" id="shareBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3m0 0L8 7m4-4l4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg>Share to a print or photo app</button>
+    <button id="dlBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Save to this device</button>
+    <button class="ghost" id="closeDlg">Close</button>
+  </div>
+</div>
+<div class="toast" id="toast"><span id="toastT"></span><button id="toastB" class="hidden"></button></div>
+
+<script src="lib/smartcrop.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script>
+{
+// ---------- constants ----------
+const DPI = 300, ZMAX = 8, MAXEDGE = 2000;
+const LAYOUTS = {
+  '2a':{n:2,cols:2,rows:1,cells:[[0,0,1,1],[1,0,1,1]]},
+  '2b':{n:2,cols:1,rows:2,cells:[[0,0,1,1],[0,1,1,1]]},
+  '3a':{n:3,cols:3,rows:1,cells:[[0,0,1,1],[1,0,1,1],[2,0,1,1]]},
+  '3b':{n:3,cols:3,rows:2,cells:[[0,0,2,2],[2,0,1,1],[2,1,1,1]]},
+  '4a':{n:4,cols:2,rows:2,cells:[[0,0,1,1],[1,0,1,1],[0,1,1,1],[1,1,1,1]]},
+  '4b':{n:4,cols:3,rows:3,cells:[[0,0,2,3],[2,0,1,1],[2,1,1,1],[2,2,1,1]]},
+  '5a':{n:5,cols:4,rows:2,cells:[[0,0,2,2],[2,0,1,1],[3,0,1,1],[2,1,1,1],[3,1,1,1]]},
+  '5b':{n:5,cols:6,rows:2,cells:[[0,0,2,1],[2,0,2,1],[4,0,2,1],[0,1,3,1],[3,1,3,1]]},
+  '6a':{n:6,cols:3,rows:2,cells:[[0,0,1,1],[1,0,1,1],[2,0,1,1],[0,1,1,1],[1,1,1,1],[2,1,1,1]]},
+  '6b':{n:6,cols:2,rows:3,cells:[[0,0,1,1],[1,0,1,1],[0,1,1,1],[1,1,1,1],[0,2,1,1],[1,2,1,1]]}
+};
+const LAYNAME = {'2a':'2 photos, side by side','2b':'2 photos, stacked','3a':'3 photos in a row','3b':'1 large + 2 small','4a':'4 photos, grid','4b':'1 large + 3 small','5a':'1 large + 4 small','5b':'3 over 2','6a':'6 photos, 3 across','6b':'6 photos, 2 across'};
+const $ = id => document.getElementById(id);
+const wide = () => matchMedia('(min-width:1000px)').matches;
+
+// ---------- state ----------
+const photos = new Map();           // id -> {id,hash,name,w,h,faces,blob,thumb,url,turl,img,crops}
+let printed = new Map();            // hash -> {hash,date,name}
+let S = {sheets:[], cur:0, gap:0.125, guides:false, defLay:'4a', defOri:'auto'};
+let sel = -1, swapFrom = -1, tab = '';
+let hist = [];
+let downloads = null;
+let faceReady = null;
+
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const sheet = () => S.sheets[S.cur];
+const placedIds = () => { const s = new Set(); for (const sh of S.sheets) for (const sl of sh.slots) if (sl.pid) s.add(sl.pid); return s; };
+const waiting = () => { const p = placedIds(); return [...photos.values()].filter(ph => !p.has(ph.id)); };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// ---------- geometry ----------
+function cellsFor(sh) {
+  const L = LAYOUTS[sh.layout];
+  if (sh.orient === 'L') return {cols:L.cols, rows:L.rows, cells:L.cells};
+  return {cols:L.rows, rows:L.cols, cells:L.cells.map(([c, r, cs, rs]) => [r, c, rs, cs])};
+}
+function sheetIn(sh) { return sh.orient === 'L' ? [6, 4] : [4, 6]; }
+function rectsIn(sh, gap) {
+  const [W, H] = sheetIn(sh), g = gap ?? S.gap, {cols, rows, cells} = cellsFor(sh);
+  const cw = (W - 2 * g - (cols - 1) * g) / cols, ch = (H - 2 * g - (rows - 1) * g) / rows;
+  return cells.map(([c, r, cs, rs]) => ({x:g + c * (cw + g), y:g + r * (ch + g), w:cs * cw + (cs - 1) * g, h:rs * ch + (rs - 1) * g}));
+}
+function baseCrop(iw, ih, a) { return iw / ih > a ? [ih * a, ih] : [iw, iw / a]; }
+function zMin(iw, ih, a) { const [cw0, ch0] = baseCrop(iw, ih, a); return Math.min(cw0 / iw, ch0 / ih); }
+function clampSlot(sl, iw, ih, a) {
+  sl.z = Math.min(ZMAX, Math.max(zMin(iw, ih, a), sl.z));
+  const [cw0, ch0] = baseCrop(iw, ih, a), cw = cw0 / sl.z, ch = ch0 / sl.z;
+  sl.cx = cw <= iw ? Math.min(1 - cw / iw / 2, Math.max(cw / iw / 2, sl.cx)) : 0.5;
+  sl.cy = ch <= ih ? Math.min(1 - ch / ih / 2, Math.max(ch / ih / 2, sl.cy)) : 0.5;
+}
+function drawSlot(ctx, ph, sl, dx, dy, dw, dh) {
+  ctx.fillStyle = '#fff'; ctx.fillRect(dx, dy, dw, dh);
+  if (!ph || !ph.img) return;
+  const iw = ph.w, ih = ph.h, a = dw / dh;
+  clampSlot(sl, iw, ih, a);
+  const [cw0, ch0] = baseCrop(iw, ih, a), cw = cw0 / sl.z, ch = ch0 / sl.z;
+  const sx = sl.cx * iw - cw / 2, sy = sl.cy * ih - ch / 2, k = dw / cw;
+  const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(iw, sx + cw), y1 = Math.min(ih, sy + ch);
+  if (x1 <= x0 || y1 <= y0) return;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(ph.img, x0, y0, x1 - x0, y1 - y0, dx + (x0 - sx) * k, dy + (y0 - sy) * k, (x1 - x0) * k, (y1 - y0) * k);
+}
+function renderSheet(sh, ppi) {
+  const [W, H] = sheetIn(sh), c = document.createElement('canvas');
+  c.width = Math.round(W * ppi); c.height = Math.round(H * ppi);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  const rs = rectsIn(sh), R = v => Math.round(v * ppi);
+  rs.forEach((r, i) => drawSlot(ctx, photos.get(sh.slots[i]?.pid), sh.slots[i] || {z:1, cx:.5, cy:.5}, R(r.x), R(r.y), R(r.x + r.w) - R(r.x), R(r.y + r.h) - R(r.y)));
+  if (S.guides) {
+    ctx.strokeStyle = '#c4c9ce'; ctx.lineWidth = Math.max(1, ppi / 150);
+    const g = S.gap / 2;
+    rs.forEach(r => ctx.strokeRect((r.x - g) * ppi, (r.y - g) * ppi, (r.w + 2 * g) * ppi, (r.h + 2 * g) * ppi));
+  }
+  return c;
+}
+
+// ---------- auto crop (smartcrop.js + face-api) ----------
+function smallCanvas(ph, max) {
+  const s = Math.min(1, max / Math.max(ph.w, ph.h)), c = document.createElement('canvas');
+  c.width = Math.round(ph.w * s); c.height = Math.round(ph.h * s);
+  c.getContext('2d').drawImage(ph.img, 0, 0, c.width, c.height);
+  return c;
+}
+async function autoCrop(ph, a) {
+  const key = a.toFixed(3);
+  ph.crops = ph.crops || {};
+  if (ph.crops[key]) return ph.crops[key];
+  const c = smallCanvas(ph, 480), W = c.width, H = c.height;
+  const faces = (ph.faces || []).map(f => ({x:f.x * W, y:f.y * H, width:f.w * W, height:f.h * H, weight:1}));
+  let r;
+  try { r = (await smartcrop.crop(c, {width:a * 100, height:100, minScale:0.85, boost:faces})).topCrop; }
+  catch (e) { const [cw, ch] = baseCrop(W, H, a); r = {x:(W - cw) / 2, y:(H - ch) / 2, width:cw, height:ch}; }
+  let {x, y, width:w, height:h} = r;
+  if (faces.length) {                       // keep every head (with hair and chin) inside the crop
+    let ux0 = 1e9, uy0 = 1e9, ux1 = -1e9, uy1 = -1e9;
+    for (const f of faces) {
+      ux0 = Math.min(ux0, f.x - f.width * .3); ux1 = Math.max(ux1, f.x + f.width * 1.3);
+      uy0 = Math.min(uy0, f.y - f.height * .5); uy1 = Math.max(uy1, f.y + f.height * 1.35);
+    }
+    ux0 = Math.max(0, ux0); uy0 = Math.max(0, uy0); ux1 = Math.min(W, ux1); uy1 = Math.min(H, uy1);
+    if (ux1 - ux0 > w || uy1 - uy0 > h) { [w, h] = baseCrop(W, H, a); x = (ux0 + ux1 - w) / 2; y = (uy0 + uy1 - h) / 2; }
+    if (ux1 - ux0 <= w) { if (ux0 < x) x = ux0; if (ux1 > x + w) x = ux1 - w; }
+    if (uy1 - uy0 <= h) { if (uy0 < y) y = uy0; if (uy1 > y + h) y = uy1 - h; }
+    x = Math.min(Math.max(0, x), W - w); y = Math.min(Math.max(0, y), H - h);
+  }
+  const [cw0] = baseCrop(W, H, a);
+  const res = {z:cw0 / w, cx:(x + w / 2) / W, cy:(y + h / 2) / H};
+  ph.crops[key] = res;
+  return res;
+}
+function slotAspect(sh, i) { const r = rectsIn(sh)[i]; return r.w / r.h; }
+async function applyAuto(sh, i) {
+  const sl = sh.slots[i], ph = photos.get(sl?.pid);
+  if (!ph || !ph.img) return;
+  const res = await autoCrop(ph, slotAspect(sh, i));
+  if (sh.slots[i] !== sl || !sl.auto) return;
+  Object.assign(sl, res);
+}
+async function refreshAuto(sh) { await Promise.all(sh.slots.map((sl, i) => sl.pid && sl.auto ? applyAuto(sh, i) : null)); }
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = () => res(); s.onerror = rej; document.body.appendChild(s); });
+}
+function loadFaces() {                      // the single-file version already carries face-api and the model
+  if (faceReady) return faceReady;
+  faceReady = (async () => {
+    try {
+      if (!window.faceapi) await loadScript('lib/face-api.js');
+      const m = window.SSD_MODEL || await (await fetch('model/ssd_mobilenetv1.json')).json();
+      const bin = Uint8Array.from(atob(m.data), ch => ch.charCodeAt(0));
+      faceapi.nets.ssdMobilenetv1.loadFromWeightMap(faceapi.tf.io.decodeWeights(bin.buffer, m.weights));
+      return true;
+    } catch (e) { console.warn('face model', e); return false; }
+  })();
+  return faceReady;
+}
+async function detectFaces(ph) {
+  if (!(await loadFaces())) return [];
+  try {
+    const c = smallCanvas(ph, 900);
+    const d = await faceapi.detectAllFaces(c, new faceapi.SsdMobilenetv1Options({minConfidence:0.45}));
+    return d.map(f => ({x:f.box.x / c.width, y:f.box.y / c.height, w:f.box.width / c.width, h:f.box.height / c.height}));
+  } catch (e) { console.warn('faces', e); return []; }
+}
+
+// ---------- storage (IndexedDB) ----------
+let dbp = null;
+function db() {
+  if (dbp) return dbp;
+  dbp = new Promise((res) => {
+    try {
+      const rq = indexedDB.open('scrapbook-sheets', 1);
+      rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore('photos', {keyPath:'id'}); d.createObjectStore('kv'); d.createObjectStore('printed', {keyPath:'hash'}); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return dbp;
+}
+async function idb(store, mode, fn) {
+  const d = await db(); if (!d) return null;
+  return new Promise((res) => {
+    try {
+      const tx = d.transaction(store, mode), st = tx.objectStore(store), rq = fn(st);
+      tx.oncomplete = () => res(rq ? rq.result : null);
+      tx.onerror = tx.onabort = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+const putPhoto = ph => idb('photos', 'readwrite', st => st.put({id:ph.id, hash:ph.hash, name:ph.name, w:ph.w, h:ph.h, faces:ph.faces, blob:ph.blob, thumb:ph.thumb, added:ph.added}));
+let saveT = 0;
+function save() { clearTimeout(saveT); saveT = setTimeout(() => idb('kv', 'readwrite', st => st.put(JSON.parse(JSON.stringify(S)), 'state')), 300); }
+
+// ---------- history ----------
+function snap() { hist.push(JSON.stringify(S.sheets)); if (hist.length > 60) hist.shift(); $('undo').disabled = false; }
+function undo() {
+  if (!hist.length) return;
+  S.sheets = JSON.parse(hist.pop());
+  S.cur = Math.min(S.cur, S.sheets.length - 1); sel = -1; swapFrom = -1;
+  $('undo').disabled = !hist.length;
+  changed(true);
+}
+
+// ---------- importing ----------
+const IMG_EXT = /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i;
+async function sha(buf) {
+  try { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+  catch (e) { let h = 2166136261; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 7) h = Math.imul(h ^ u[i], 16777619); return 'f' + (h >>> 0).toString(16) + '-' + u.length; }
+}
+let heicP = null;
+function loadHeic() { if (!heicP) heicP = window.heic2any ? Promise.resolve() : loadScript('lib/heic2any.min.js'); return heicP; }
+async function decode(blob, name) {
+  if (/\.(heic|heif)$/i.test(name) || /hei[cf]/.test(blob.type)) {
+    await loadHeic();
+    const out = await heic2any({blob, toType:'image/jpeg', quality:0.92});
+    blob = Array.isArray(out) ? out[0] : out;
+  }
+  const url = URL.createObjectURL(blob), img = new Image();
+  img.src = url;
+  try { await img.decode(); } finally { URL.revokeObjectURL(url); }
+  return img;
+}
+function toBlob(c, q) { return new Promise(r => c.toBlob(r, 'image/jpeg', q)); }
+function scaled(img, w, h, max) {
+  const s = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.round(w * s); c.height = Math.round(h * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+async function makeImg(blob) { const url = URL.createObjectURL(blob), img = new Image(); img.src = url; await img.decode(); return {img, url}; }
+
+let busy = false, pendingFiles = [];
+async function addFiles(list) {
+  pendingFiles.push(...list);
+  if (busy) return;
+  busy = true;
+  const items = [];
+  const stats = {added:0, dup:0, printed:0, bad:[], skipped:0, skippedPhotos:[]};
+  setProg(0, 'Opening files…');
+  while (pendingFiles.length) {
+    const f = pendingFiles.shift();
+    if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) {
+      try {
+        const z = await JSZip.loadAsync(f);
+        const ents = Object.values(z.files).filter(e => !e.dir && !/(^|\/)(__MACOSX|\.)/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric:true}));
+        for (const e of ents) {
+          if (IMG_EXT.test(e.name)) items.push({name:e.name.split('/').pop(), blob:await e.async('blob')});
+          else stats.skipped++;
+        }
+      } catch (e) { stats.bad.push(f.name); }
+    } else if (IMG_EXT.test(f.name) || /^image\//.test(f.type)) items.push({name:f.name, blob:f});
+    else stats.skipped++;
+  }
+  const known = new Set([...photos.values()].map(p => p.hash));
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    setProg(i / items.length, `Adding photo ${i + 1} of ${items.length}`);
+    try {
+      const buf = await it.blob.arrayBuffer(), hash = await sha(buf);
+      if (known.has(hash)) { stats.dup++; continue; }
+      if (printed.has(hash)) { stats.printed++; stats.skippedPhotos.push(it); known.add(hash); continue; }
+      known.add(hash);
+      await addOne(it, hash);
+      stats.added++;
+    } catch (e) { console.warn(e); stats.bad.push(it.name); }
+  }
+  const need = [...photos.values()].filter(p => p.faces == null);
+  for (let i = 0; i < need.length; i++) {
+    setProg(i / need.length, `Finding faces ${i + 1} of ${need.length}`);
+    need[i].faces = await detectFaces(need[i]); need[i].crops = {};
+    putPhoto(need[i]);
+  }
+  setProg(-1);
+  busy = false;
+  if (stats.added) await autoFill();
+  else changed(false);
+  if (items.length || stats.skipped || stats.bad.length) report(stats);
+  if (pendingFiles.length) addFiles([]);
+}
+async function addOne(it, hash) {
+  const img0 = await decode(it.blob, it.name);
+  const c = scaled(img0, img0.naturalWidth, img0.naturalHeight, MAXEDGE);
+  const blob = await toBlob(c, 0.93), thumb = await toBlob(scaled(c, c.width, c.height, 240), 0.8);
+  const {img, url} = await makeImg(blob);
+  const ph = {id:uid(), hash, name:it.name, w:c.width, h:c.height, faces:null, blob, thumb, img, url, turl:URL.createObjectURL(thumb), crops:{}, added:Date.now()};
+  photos.set(ph.id, ph);
+  await putPhoto(ph);
+  return ph;
+}
+function report(st) {
+  const parts = [];
+  if (st.added) parts.push(`${plural(st.added, 'photo')} added`);
+  if (st.dup) parts.push(`${st.dup} already added, skipped`);
+  if (st.printed) parts.push(`${st.printed} already printed, skipped`);
+  if (st.skipped) parts.push(`${plural(st.skipped, 'video or other file')} ignored`);
+  if (st.bad.length) parts.push(`couldn't open ${st.bad.slice(0, 3).join(', ')}${st.bad.length > 3 ? '…' : ''}`);
+  if (!parts.length) parts.push('No photos found');
+  toast(parts.join(' · '), st.printed ? {label:'Add anyway', fn:async () => {
+    for (const it of st.skippedPhotos) { try { const hash = await sha(await it.blob.arrayBuffer()); if (![...photos.values()].some(p => p.hash === hash)) await addOne(it, hash); } catch (e) {} }
+    await addFiles([]); await autoFill();
+  }} : null, 9000);
+}
+function setProg(p, t) {
+  $('busy').classList.toggle('hidden', p < 0);
+  if (p >= 0) { $('progBar').style.width = Math.round(p * 100) + '%'; $('progT').textContent = t; }
+}
+
+// ---------- placing ----------
+function newSheet(layout, orient) {
+  return {id:uid(), layout, orient, slots:Array.from({length:LAYOUTS[layout].n}, () => ({pid:null, z:1, cx:.5, cy:.5, auto:true})), done:false};
+}
+function bestOrient(layout, list) {
+  const pPhotos = list.slice(0, LAYOUTS[layout].n).filter(p => p.h > p.w).length;
+  const score = o => Math.abs(rectsIn(newSheet(layout, o)).filter(r => r.h > r.w).length - pPhotos);
+  return score('L') <= score('P') ? 'L' : 'P';
+}
+function pickFor(queue, a) {               // among the next few photos, take the one closest in shape
+  let best = 0, bd = 1e9;
+  for (let i = 0; i < Math.min(6, queue.length); i++) {
+    const d = Math.abs(Math.log((queue[i].w / queue[i].h) / a));
+    if (d < bd - 0.05) { bd = d; best = i; }
+  }
+  return queue.splice(best, 1)[0];
+}
+async function autoFill() {
+  const queue = waiting();
+  if (!queue.length) { changed(false); return; }
+  snap();
+  const touched = new Set();
+  for (const sh of S.sheets) {
+    if (sh.done) continue;
+    sh.slots.forEach((sl, i) => { if (!sl.pid && queue.length) { Object.assign(sl, {pid:pickFor(queue, slotAspect(sh, i)).id, z:1, cx:.5, cy:.5, auto:true}); touched.add(sh); } });
+  }
+  const first = S.sheets.length;
+  while (queue.length) {
+    const sh = newSheet(S.defLay, S.defOri === 'auto' ? bestOrient(S.defLay, queue) : S.defOri);
+    sh.slots.forEach((sl, i) => { if (queue.length) sl.pid = pickFor(queue, slotAspect(sh, i)).id; });
+    S.sheets.push(sh); touched.add(sh);
+  }
+  if (!sheet() || !sheet().slots.some(s => s.pid)) S.cur = Math.min(first, S.sheets.length - 1);
+  for (const sh of touched) await refreshAuto(sh);
+  if (tab === 'pWait' && !waiting().length) tab = '';
+  changed(true);
+}
+function placeIn(sh, j, pid) {
+  snap(); Object.assign(sh.slots[j], {pid, z:1, cx:.5, cy:.5, auto:true}); sh.done = false;
+  refreshAuto(sh).then(() => changed(true));
+}
+function setLayout(key) {
+  const sh = sheet(); if (sh.layout === key) return;
+  snap();
+  const pids = sh.slots.map(s => s.pid).filter(Boolean), n = LAYOUTS[key].n;
+  sh.layout = key; sh.done = false;
+  sh.slots = Array.from({length:n}, (_, i) => ({pid:pids[i] || null, z:1, cx:.5, cy:.5, auto:true}));
+  if (pids.length > n) toast(`${plural(pids.length - n, 'photo')} moved to Waiting`);
+  sel = -1;
+  refreshAuto(sh).then(() => changed(true));
+}
+function setOrient(o) {
+  const sh = sheet(); if (sh.orient === o) return;
+  snap(); sh.orient = o; sh.done = false;
+  sh.slots.forEach(s => { s.auto = true; });
+  refreshAuto(sh).then(() => changed(true));
+}
+
+// ---------- sheet editor ----------
+let ppi = 60;
+function layoutStage() {
+  const m = $('mat'), sh = sheet(), ec = $('emptyCard');
+  const [W, H] = sh ? sheetIn(sh) : [6, 4];
+  const mw = m.clientWidth, mh = m.clientHeight, pad = mw < 500 ? 28 : 44;
+  const cardH = ec.classList.contains('hidden') ? 0 : ec.offsetHeight + 12;
+  ppi = Math.max(20, Math.min((mw - pad * 2) / W, Math.max(80, mh - pad * 2 - cardH) / H));
+  const w = W * ppi, h = H * ppi;
+  const x = Math.round((mw - w) / 2), y = Math.round(Math.max(pad, (mh - cardH - h) / 2));
+  Object.assign($('sheet').style, {left:x + 'px', top:y + 'px', width:w + 'px', height:h + 'px'});
+  m.style.setProperty('--in', ppi + 'px'); m.style.setProperty('--ox', x + 'px'); m.style.setProperty('--oy', y + 'px');
+  const rt = $('rTop'), rl = $('rLeft');
+  Object.assign(rt.style, {left:x + 'px', top:(y - 20) + 'px', width:w + 'px'});
+  rt.innerHTML = Array.from({length:W + 1}, (_, i) => `<span style="position:absolute;left:${i * ppi}px;transform:translateX(-50%)">${i}"</span>`).join('');
+  Object.assign(rl.style, {left:(x - 22) + 'px', top:y + 'px', height:h + 'px'});
+  rl.innerHTML = Array.from({length:H + 1}, (_, i) => `<span style="position:absolute;top:${i * ppi}px;transform:translateY(-50%)">${i}"</span>`).join('');
+  buildSlots();
+}
+function buildSlots() {
+  const el = $('sheet'), sh = sheet();
+  el.innerHTML = '';
+  if (!sh) return;
+  rectsIn(sh).forEach((r, i) => {
+    const sl = sh.slots[i], d = document.createElement('div');
+    const x = Math.round(r.x * ppi), y = Math.round(r.y * ppi), w = Math.round((r.x + r.w) * ppi) - x, h = Math.round((r.y + r.h) * ppi) - y;
+    d.className = 'slot' + (sl.pid ? '' : ' empty') + (i === sel ? ' sel' : '') + (i === swapFrom ? ' swapsrc' : '');
+    Object.assign(d.style, {left:x + 'px', top:y + 'px', width:w + 'px', height:h + 'px'});
+    d.dataset.i = i;
+    if (sl.pid) {
+      const c = document.createElement('canvas'), dpr = Math.min(3, window.devicePixelRatio || 1);
+      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+      d.appendChild(c);
+      const g = document.createElement('div');
+      g.className = 'grip'; g.draggable = true; g.title = 'Drag onto another photo to swap';
+      g.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>';
+      d.appendChild(g);
+      paintSlot(i, d);
+    } else d.textContent = photos.size ? (waiting().length ? 'Tap, then pick a waiting photo' : 'Empty') : '';
+    el.appendChild(d);
+  });
+}
+function slotEl(i) { return $('sheet').querySelector(`.slot[data-i="${i}"]`); }
+function paintSlot(i, d) {
+  d = d || slotEl(i);
+  const c = d && d.querySelector('canvas'); if (!c) return;
+  const sl = sheet().slots[i];
+  drawSlot(c.getContext('2d'), photos.get(sl.pid), sl, 0, 0, c.width, c.height);
+}
+function select(i) {
+  sel = i;
+  $('sheet').querySelectorAll('.slot').forEach(s => s.classList.toggle('sel', +s.dataset.i === sel));
+  syncTools();
+}
+function syncTools() {
+  const sl = sheet()?.slots[sel], has = !!(sl && sl.pid);
+  $('slotTools').classList.toggle('hidden', !has);
+  $('hint').classList.toggle('hidden', has);
+  $('hint').textContent = swapFrom >= 0 ? 'Now tap the photo to swap with' : (photos.size ? 'Tap a photo to adjust it · drag to move · pinch or scroll to zoom' : 'Your sheets will appear here');
+  if (has) {
+    const ph = photos.get(sl.pid), a = slotAspect(sheet(), sel), lo = Math.log(zMin(ph.w, ph.h, a)), hi = Math.log(ZMAX);
+    $('zoom').value = (Math.log(sl.z) - lo) / (hi - lo);
+    $('swapBtn').classList.toggle('pri', swapFrom >= 0);
+  }
+}
+let editSnap = 0;
+function editing() { const now = Date.now(); if (now - editSnap > 800) snap(); editSnap = now; const sh = sheet(); if (sh.done) { sh.done = false; renderList(); } }
+function zoomAt(i, factor, fx, fy) {        // fx, fy: point in the slot (0..1) that stays still
+  const sh = sheet(), sl = sh.slots[i], ph = photos.get(sl.pid); if (!ph) return;
+  const a = slotAspect(sh, i), [cw0, ch0] = baseCrop(ph.w, ph.h, a);
+  const cw = cw0 / sl.z, ch = ch0 / sl.z;
+  const px = sl.cx * ph.w - cw / 2 + fx * cw, py = sl.cy * ph.h - ch / 2 + fy * ch;
+  sl.z = Math.min(ZMAX, Math.max(zMin(ph.w, ph.h, a), sl.z * factor));
+  const cw2 = cw0 / sl.z, ch2 = ch0 / sl.z;
+  sl.cx = (px - fx * cw2 + cw2 / 2) / ph.w; sl.cy = (py - fy * ch2 + ch2 / 2) / ph.h;
+  sl.auto = false; clampSlot(sl, ph.w, ph.h, a);
+  paintSlot(i); syncTools(); dirty();
+}
+function panBy(i, dx, dy) {
+  const sh = sheet(), sl = sh.slots[i], ph = photos.get(sl.pid), d = slotEl(i); if (!ph || !d) return;
+  const a = d.clientWidth / d.clientHeight, [cw0] = baseCrop(ph.w, ph.h, a), k = cw0 / sl.z / d.clientWidth;
+  sl.cx -= dx * k / ph.w; sl.cy -= dy * k / ph.h; sl.auto = false;
+  clampSlot(sl, ph.w, ph.h, a); paintSlot(i, d);
+}
+function tapSlot(i) {
+  const sh = sheet();
+  if (swapFrom >= 0 && swapFrom !== i) {
+    snap(); const a = sh.slots[swapFrom], b = sh.slots[i]; sh.slots[swapFrom] = b; sh.slots[i] = a; a.auto = b.auto = true; sh.done = false;
+    swapFrom = -1; sel = i;
+    refreshAuto(sh).then(() => changed(true));
+    return;
+  }
+  swapFrom = -1;
+  select(i);
+  if (!sh.slots[i].pid && waiting().length && !wide()) openTab('pWait');
+}
+// one finger pans, two fingers pinch; works with mouse too
+const pts = new Map(); let gest = null;
+function gestInfo() {
+  const p = [...pts.values()];
+  if (p.length < 2) return null;
+  return {d:Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), x:(p[0].x + p[1].x) / 2, y:(p[0].y + p[1].y) / 2};
+}
+$('sheet').addEventListener('pointerdown', e => {
+  const d = e.target.closest('.slot'); if (!d || e.target.closest('.grip') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (!gest) gest = {i:+d.dataset.i, moved:false, sx:e.clientX, sy:e.clientY, pinch:null};
+  pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  try { $('sheet').setPointerCapture(e.pointerId); } catch (_) {}
+  if (pts.size === 2) gest.pinch = gestInfo();
+  e.preventDefault();
+});
+$('sheet').addEventListener('pointermove', e => {
+  if (!gest || !pts.has(e.pointerId)) return;
+  const prev = pts.get(e.pointerId), cur = {x:e.clientX, y:e.clientY};
+  pts.set(e.pointerId, cur);
+  const sl = sheet().slots[gest.i]; if (!sl || !sl.pid) return;
+  if (!gest.moved && (pts.size > 1 || Math.hypot(cur.x - gest.sx, cur.y - gest.sy) > 6)) {
+    gest.moved = true; editing();
+    if (sel !== gest.i) { swapFrom = -1; select(gest.i); }
+  }
+  if (!gest.moved) return;
+  if (pts.size === 1) panBy(gest.i, cur.x - prev.x, cur.y - prev.y);
+  else if (gest.pinch) {
+    const g = gestInfo(), b = slotEl(gest.i).getBoundingClientRect();
+    panBy(gest.i, g.x - gest.pinch.x, g.y - gest.pinch.y);
+    zoomAt(gest.i, g.d / gest.pinch.d, (g.x - b.left) / b.width, (g.y - b.top) / b.height);
+    gest.pinch = g;
+  }
+});
+function endPointer(e) {
+  if (!pts.has(e.pointerId)) return;
+  pts.delete(e.pointerId);
+  if (pts.size === 1 && gest) gest.pinch = null;
+  if (pts.size) return;
+  if (gest && !gest.moved && e.type === 'pointerup') tapSlot(gest.i);
+  else if (gest) dirty();
+  gest = null;
+}
+$('sheet').addEventListener('pointerup', endPointer);
+$('sheet').addEventListener('pointercancel', endPointer);
+$('sheet').addEventListener('wheel', e => {
+  const d = e.target.closest('.slot'); if (!d) return;
+  const i = +d.dataset.i; if (!sheet().slots[i].pid) return;
+  e.preventDefault(); editing(); if (sel !== i) select(i);
+  const b = d.getBoundingClientRect();
+  zoomAt(i, Math.exp(-e.deltaY * 0.0015), (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
+}, {passive:false});
+// computer drag and drop: grip onto photo swaps, waiting photo onto spot places it
+$('sheet').addEventListener('dragstart', e => { const g = e.target.closest('.grip'); if (g) { e.dataTransfer.setData('text/x-slot', g.parentElement.dataset.i); e.dataTransfer.effectAllowed = 'move'; } });
+$('sheet').addEventListener('dragover', e => {
+  const d = e.target.closest('.slot');
+  if (d && (e.dataTransfer.types.includes('text/x-slot') || e.dataTransfer.types.includes('text/x-photo'))) { e.preventDefault(); e.stopPropagation(); $('sheet').querySelectorAll('.over').forEach(x => x !== d && x.classList.remove('over')); d.classList.add('over'); }
+});
+$('sheet').addEventListener('dragleave', e => { const d = e.target.closest('.slot'); if (d) d.classList.remove('over'); });
+$('sheet').addEventListener('drop', e => {
+  const d = e.target.closest('.slot'); if (!d) return;
+  const s = e.dataTransfer.getData('text/x-slot'), p = e.dataTransfer.getData('text/x-photo');
+  if (s === '' && !p) return;
+  e.preventDefault(); e.stopPropagation();
+  const i = +d.dataset.i, sh = sheet(); sel = i;
+  if (p) { placeIn(sh, i, p); return; }
+  if (+s !== i) { swapFrom = +s; tapSlot(i); }
+});
+let dirtyT = 0;
+function dirty() { save(); clearTimeout(dirtyT); dirtyT = setTimeout(renderList, 250); }
+
+// ---------- panels ----------
+function openTab(id) {
+  tab = id;
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.p === tab));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === tab));
+  requestAnimationFrame(layoutStage);
+}
+function layIcon(key, o, w) {
+  const sh = {layout:key, orient:o}, [W, H] = sheetIn(sh), k = w / Math.max(W, H), rs = rectsIn(sh, 0.22);
+  return `<svg width="${W * k}" height="${H * k}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><rect width="${W}" height="${H}" fill="none" stroke="currentColor" stroke-width=".18" opacity=".5"/>${rs.map(r => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="currentColor" opacity=".75"/>`).join('')}</svg>`;
+}
+function renderBar() {
+  const sh = sheet(), o = sh ? sh.orient : 'L';
+  $('lays').innerHTML = Object.keys(LAYOUTS).map(k => `<button class="lay${sh && sh.layout === k ? ' on' : ''}" data-k="${k}" title="${LAYNAME[k]}" aria-label="${LAYNAME[k]}">${layIcon(k, o, 34)}</button>`).join('');
+  $('oL').classList.toggle('on', o === 'L'); $('oP').classList.toggle('on', o === 'P');
+  $('gap').value = S.gap; $('gapV').textContent = fracIn(S.gap); $('guides').checked = S.guides;
+  $('delSheet').disabled = !sh;
+  $('saveBtn').disabled = !S.sheets.some(s => s.slots.some(x => x.pid));
+}
+function fracIn(v) { const e = Math.round(v * 16), f = {1:'1/16', 2:'1/8', 3:'3/16', 4:'1/4'}[e]; return (f && Math.abs(v * 16 - e) < .2 ? f : v.toFixed(2)) + '"'; }
+const thumbSig = new Map();
+function renderList() {
+  const box = $('sheets'), tp = wide() ? 26 : 13;
+  const have = new Map([...box.children].map(c => [c.dataset.id, c]));
+  const keep = [];
+  S.sheets.forEach((sh, i) => {
+    let d = have.get(sh.id);
+    if (!d) {
+      d = document.createElement('div'); d.className = 'sh'; d.tabIndex = 0; d.dataset.id = sh.id;
+      d.innerHTML = '<canvas></canvas><div class="lab"></div>';
+      d.onclick = () => { S.cur = S.sheets.findIndex(s => s.id === sh.id); sel = -1; swapFrom = -1; changed(false); };
+      d.onkeydown = e => { if (e.key === 'Enter') d.onclick(); };
+      d.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/x-photo')) e.preventDefault(); });
+      d.addEventListener('drop', e => {
+        const p = e.dataTransfer.getData('text/x-photo'); if (!p) return;
+        e.preventDefault();
+        const s = S.sheets.find(x => x.id === sh.id), j = s.slots.findIndex(x => !x.pid);
+        if (j < 0) toast('That sheet is full'); else placeIn(s, j, p);
+      });
+    }
+    d.classList.toggle('on', i === S.cur);
+    const sig = JSON.stringify([sh, S.gap, S.guides, tp]);
+    if (thumbSig.get(sh.id) !== sig) {
+      thumbSig.set(sh.id, sig);
+      const c = renderSheet(sh, tp), old = d.querySelector('canvas');
+      old.replaceWith(c);
+    }
+    const filled = sh.slots.filter(s => s.pid).length;
+    d.querySelector('.lab').innerHTML = `<b>${i + 1}</b>` + (sh.done ? '<span class="done">✓ saved</span>' : `<span style="color:var(--soft)">${filled} of ${sh.slots.length}</span>`);
+    keep.push(d);
+  });
+  box.replaceChildren(...keep);
+  box.querySelector('.on')?.scrollIntoView({block:'nearest', inline:'nearest'});
+}
+function renderTray() {
+  const w = waiting(), box = $('wait');
+  $('waitH').textContent = `Waiting to be placed (${w.length})`;
+  $('tabWait').textContent = w.length ? `Waiting (${w.length})` : 'Waiting';
+  box.innerHTML = '';
+  w.forEach(ph => {
+    const d = document.createElement('div');
+    d.className = 'th'; d.draggable = true; d.title = ph.name;
+    const im = document.createElement('img'); im.src = ph.turl || ph.url; im.alt = ''; d.appendChild(im);
+    const x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Remove this photo'); x.textContent = '×';
+    x.onclick = e => { e.stopPropagation(); removePhoto(ph.id); };
+    d.appendChild(x);
+    d.addEventListener('dragstart', e => { e.dataTransfer.setData('text/x-photo', ph.id); e.dataTransfer.effectAllowed = 'move'; });
+    d.onclick = () => {
+      const sh = sheet(); if (!sh) return;
+      const j = sel >= 0 && !sh.slots[sel].pid ? sel : sh.slots.findIndex(s => !s.pid);
+      if (j < 0) { toast(sel >= 0 ? 'Take a photo off this sheet first, or pick an empty spot' : 'This sheet is full. Tap “Put them on sheets”'); return; }
+      sel = j; placeIn(sh, j, ph.id);
+    };
+    box.appendChild(d);
+  });
+  $('waitEmpty').classList.toggle('hidden', w.length > 0);
+  $('waitEmpty').textContent = photos.size ? 'Every photo is on a sheet.' : 'No photos yet.';
+  $('fillBtn').classList.toggle('hidden', !w.length);
+  $('printedT').innerHTML = printed.size ? `<b>${printed.size}</b> photo${printed.size > 1 ? 's' : ''} printed so far.` : 'Nothing saved yet.';
+}
+function renderCount() {
+  const n = photos.size, w = waiting().length, sh = S.sheets.filter(s => s.slots.some(x => x.pid)).length;
+  if (!n) { $('count').textContent = 'Add photos to begin'; return; }
+  $('count').innerHTML = `<b>${n}</b> photo${n > 1 ? 's' : ''} · <b>${sh}</b> sheet${sh !== 1 ? 's' : ''} · ` +
+    (w ? `<span class="warn">${w} not placed</span>` : '<span class="all">all placed</span>');
+}
+function changed(store) {
+  if (!S.sheets.length) S.sheets.push(newSheet(S.defLay, S.defOri === 'P' ? 'P' : 'L'));
+  S.cur = Math.max(0, Math.min(S.cur, S.sheets.length - 1));
+  $('emptyCard').classList.toggle('hidden', photos.size > 0);
+  renderBar(); renderList(); renderTray(); renderCount(); layoutStage(); syncTools();
+  if (store) save();
+}
+async function removePhoto(id) {
+  snap();
+  for (const sh of S.sheets) for (const sl of sh.slots) if (sl.pid === id) sl.pid = null;
+  const ph = photos.get(id); if (ph) { URL.revokeObjectURL(ph.url); if (ph.turl) URL.revokeObjectURL(ph.turl); }
+  photos.delete(id);
+  await idb('photos', 'readwrite', st => st.delete(id));
+  changed(true);
+}
+
+// ---------- rotate ----------
+async function rotateSel() {
+  const sh = sheet(), sl = sh.slots[sel], ph = photos.get(sl?.pid); if (!ph) return;
+  const c = document.createElement('canvas'); c.width = ph.h; c.height = ph.w;
+  const ctx = c.getContext('2d'); ctx.translate(c.width, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(ph.img, 0, 0);
+  const blob = await toBlob(c, 0.93), thumb = await toBlob(scaled(c, c.width, c.height, 240), 0.8);
+  const {img, url} = await makeImg(blob);
+  URL.revokeObjectURL(ph.url); if (ph.turl) URL.revokeObjectURL(ph.turl);
+  Object.assign(ph, {img, url, blob, thumb, turl:URL.createObjectURL(thumb), w:c.width, h:c.height, crops:{}});
+  ph.faces = (ph.faces || []).map(f => ({x:1 - (f.y + f.h), y:f.x, w:f.h, h:f.w}));
+  putPhoto(ph);
+  snap(); sl.auto = true; sh.done = false;
+  await applyAuto(sh, sel); changed(true);
+}
+
+// ---------- saving and sharing ----------
+function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+let which = 'new', prepared = null, prepToken = 0;
+function chosen() {
+  const filled = S.sheets.filter(s => s.slots.some(x => x.pid));
+  if (which === 'cur') return sheet() && sheet().slots.some(x => x.pid) ? [sheet()] : [];
+  if (which === 'all') return filled;
+  return filled.filter(s => !s.done);
+}
+async function prepare() {                  // make the JPGs as soon as the dialog opens, so Share works on the first tap
+  const list = chosen(), tok = ++prepToken;
+  prepared = null;
+  $('shareBtn').disabled = $('dlBtn').disabled = true;
+  if (!list.length) { $('saveInfo').textContent = which === 'new' ? 'Every sheet has already been saved. Pick “All” to save them again.' : 'Nothing on this sheet yet.'; return; }
+  const files = [];
+  for (let i = 0; i < list.length; i++) {
+    $('saveInfo').textContent = `Preparing ${i + 1} of ${list.length}…`;
+    const blob = await toBlob(renderSheet(list[i], DPI), 0.95);
+    if (tok !== prepToken) return;
+    files.push({sh:list[i], name:`sheet-${String(S.sheets.indexOf(list[i]) + 1).padStart(2, '0')}-${today()}.jpg`, blob});
+  }
+  prepared = files;
+  const w = waiting().length;
+  $('saveInfo').textContent = `${plural(files.length, 'sheet')} ready, ${plural(files.reduce((t, f) => t + f.sh.slots.filter(s => s.pid).length, 0), 'photo')}.` + (w ? ` ${w} more ${w === 1 ? 'photo is' : 'photos are'} not placed yet.` : '');
+  const canShare = !!(navigator.canShare && navigator.canShare({files:[new File([files[0].blob], files[0].name, {type:'image/jpeg'})]}));
+  $('shareBtn').classList.toggle('hidden', !canShare);
+  $('shareBtn').disabled = $('dlBtn').disabled = false;
+}
+function openSave() {
+  which = S.sheets.some(s => !s.done && s.slots.some(x => x.pid)) ? 'new' : 'all';
+  document.querySelectorAll('#saveDlg [data-w]').forEach(b => b.classList.toggle('on', b.dataset.w === which));
+  $('saveDlg').classList.add('show');
+  prepare();
+}
+function closeSave() { $('saveDlg').classList.remove('show'); prepToken++; }
+async function markDone(list) {
+  const date = today();
+  for (const sh of list) {
+    sh.done = true;
+    for (const sl of sh.slots) { const ph = photos.get(sl.pid); if (ph) { const rec = {hash:ph.hash, date, name:ph.name}; printed.set(ph.hash, rec); idb('printed', 'readwrite', st => st.put(rec)); } }
+  }
+  changed(true);
+}
+async function shareNow() {
+  if (!prepared) return;
+  const files = prepared.map(f => new File([f.blob], f.name, {type:'image/jpeg'}));
+  try {
+    await navigator.share({files, title:'Photo sheets'});
+    await markDone(prepared.map(f => f.sh)); closeSave(); toast(`${plural(files.length, 'sheet')} shared`);
+  } catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work here. Try “Save to this device”.'); }
+}
+function anchorSave(name, blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function saveNow() {
+  if (!prepared) return;
+  const list = prepared;
+  try {
+    if (list.length > 1 && (wide() || downloads)) {
+      const zip = new JSZip(); list.forEach(f => zip.file(f.name, f.blob));
+      const blob = await zip.generateAsync({type:'blob'});
+      if (downloads) await downloads.save({filename:`photo-sheets-${today()}.zip`, data:blob}); else anchorSave(`photo-sheets-${today()}.zip`, blob);
+    } else if (downloads) await downloads.save({filename:list[0].name, data:list[0].blob});
+    else for (const f of list) { anchorSave(f.name, f.blob); await new Promise(r => setTimeout(r, 400)); }
+  } catch (e) { if (e && e.code !== 'declined') toast('Could not save: ' + (e.message || 'unavailable')); return; }
+  await markDone(list.map(f => f.sh)); closeSave();
+  toast(`${plural(list.length, 'sheet')} saved` + (wide() ? '' : ' to Downloads'));
+}
+
+// ---------- misc ui ----------
+let toastT = 0;
+function toast(t, act, ms) {
+  $('toastT').textContent = t;
+  const b = $('toastB');
+  b.classList.toggle('hidden', !act);
+  if (act) { b.textContent = act.label; b.onclick = () => { $('toast').classList.remove('show'); act.fn(); }; }
+  $('toast').classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('show'), ms || 4000);
+}
+function twoClick(btn, label, fn) {
+  let armed = false, t = 0; const orig = btn.textContent;
+  btn.onclick = () => {
+    if (!armed) { armed = true; btn.textContent = label; t = setTimeout(() => { armed = false; btn.textContent = orig; }, 3000); return; }
+    clearTimeout(t); armed = false; btn.textContent = orig; fn();
+  };
+}
+
+// ---------- events ----------
+$('addBtn').onclick = $('addBtn2').onclick = () => $('file').click();
+$('file').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+const mat = $('mat');
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { if (e.dataTransfer.types.includes('Files')) { dragDepth++; mat.classList.add('drop'); } });
+window.addEventListener('dragleave', e => { if (e.dataTransfer.types.includes('Files') && --dragDepth <= 0) { dragDepth = 0; mat.classList.remove('drop'); } });
+window.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+window.addEventListener('drop', e => {
+  if (!e.dataTransfer.files.length) return;
+  e.preventDefault(); dragDepth = 0; mat.classList.remove('drop');
+  addFiles([...e.dataTransfer.files]);
+});
+$('wait').addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/x-slot')) e.preventDefault(); });
+$('wait').addEventListener('drop', e => {
+  const s = e.dataTransfer.getData('text/x-slot'); if (s === '') return;
+  e.preventDefault(); snap(); const sh = sheet(); sh.slots[+s].pid = null; sh.done = false; sel = -1; changed(true);
+});
+document.querySelector('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) openTab(tab === b.dataset.p ? '' : b.dataset.p); };
+$('lays').onclick = e => { const b = e.target.closest('.lay'); if (b) setLayout(b.dataset.k); };
+$('oL').onclick = () => setOrient('L'); $('oP').onclick = () => setOrient('P');
+let gapT = 0;
+$('gap').oninput = () => {
+  S.gap = +$('gap').value; $('gapV').textContent = fracIn(S.gap);
+  for (const sh of S.sheets) sh.done = false;
+  layoutStage();
+  clearTimeout(gapT); gapT = setTimeout(async () => { for (const sh of S.sheets) await refreshAuto(sh); changed(true); }, 250);
+};
+$('guides').onchange = () => { S.guides = $('guides').checked; for (const sh of S.sheets) sh.done = false; changed(true); };
+$('undo').onclick = undo;
+$('delSheet').onclick = () => {
+  snap(); const n = sheet().slots.filter(s => s.pid).length;
+  S.sheets.splice(S.cur, 1); sel = -1; changed(true);
+  toast(n ? `Sheet deleted · ${plural(n, 'photo')} moved to Waiting` : 'Sheet deleted', {label:'Undo', fn:undo});
+};
+$('newSheet').onclick = () => { snap(); S.sheets.push(newSheet(S.defLay, S.defOri === 'P' ? 'P' : 'L')); S.cur = S.sheets.length - 1; sel = -1; changed(true); };
+$('fillBtn').onclick = autoFill;
+$('defLay').innerHTML = Object.keys(LAYOUTS).map(k => `<option value="${k}">${LAYNAME[k]}</option>`).join('');
+$('defLay').onchange = () => { S.defLay = $('defLay').value; save(); };
+$('defOri').onchange = () => { S.defOri = $('defOri').value; save(); };
+$('saveBtn').onclick = openSave;
+$('closeDlg').onclick = closeSave;
+$('saveDlg').onclick = e => { if (e.target === $('saveDlg')) closeSave(); };
+document.querySelectorAll('#saveDlg [data-w]').forEach(b => b.onclick = () => { which = b.dataset.w; document.querySelectorAll('#saveDlg [data-w]').forEach(x => x.classList.toggle('on', x === b)); prepare(); });
+$('shareBtn').onclick = shareNow; $('dlBtn').onclick = saveNow;
+$('zoom').oninput = () => {
+  const sh = sheet(), sl = sh.slots[sel], ph = photos.get(sl?.pid); if (!ph) return;
+  editing();
+  const a = slotAspect(sh, sel), lo = Math.log(zMin(ph.w, ph.h, a)), hi = Math.log(ZMAX);
+  zoomAt(sel, Math.exp(lo + (hi - lo) * $('zoom').value) / sl.z, .5, .5);
+};
+$('zIn').onclick = () => { if (sel >= 0) { editing(); zoomAt(sel, 1.15, .5, .5); } };
+$('zOut').onclick = () => { if (sel >= 0) { editing(); zoomAt(sel, 1 / 1.15, .5, .5); } };
+$('fitBtn').onclick = () => { if (sel >= 0) { editing(); zoomAt(sel, 0.0001, .5, .5); } };
+$('autoBtn').onclick = async () => { const sh = sheet(); if (sel < 0) return; snap(); sh.slots[sel].auto = true; await applyAuto(sh, sel); changed(true); };
+$('rotBtn').onclick = rotateSel;
+$('swapBtn').onclick = () => { swapFrom = swapFrom >= 0 ? -1 : sel; buildSlots(); syncTools(); };
+$('rmBtn').onclick = () => { if (sel < 0) return; snap(); const sh = sheet(); sh.slots[sel].pid = null; sh.done = false; sel = -1; swapFrom = -1; changed(true); };
+$('doneBtn').onclick = () => { swapFrom = -1; select(-1); buildSlots(); };
+twoClick($('clearPrinted'), 'Tap again to forget', async () => { printed.clear(); await idb('printed', 'readwrite', st => st.clear()); changed(false); toast('Printed list cleared'); });
+twoClick($('startOver'), 'Tap again: remove all', async () => {
+  for (const ph of photos.values()) { URL.revokeObjectURL(ph.url); if (ph.turl) URL.revokeObjectURL(ph.turl); }
+  photos.clear(); S.sheets = []; hist = []; sel = -1; thumbSig.clear();
+  await idb('photos', 'readwrite', st => st.clear());
+  changed(true); toast('Cleared. The printed list is kept so reprints are still caught.');
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,select')) return;
+  if (e.key === 'Escape' && $('saveDlg').classList.contains('show')) { closeSave(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (sel < 0 || !sheet().slots[sel]?.pid) return;
+  const sh = sheet(), sl = sh.slots[sel], ph = photos.get(sl.pid), a = slotAspect(sh, sel);
+  const step = 0.02 / sl.z, mv = {ArrowLeft:[-step, 0], ArrowRight:[step, 0], ArrowUp:[0, -step], ArrowDown:[0, step]}[e.key];
+  if (mv) { e.preventDefault(); editing(); sl.cx += mv[0]; sl.cy += mv[1] * ph.w / ph.h; sl.auto = false; clampSlot(sl, ph.w, ph.h, a); paintSlot(sel); dirty(); }
+  else if (e.key === '+' || e.key === '=') { editing(); zoomAt(sel, 1.1, .5, .5); }
+  else if (e.key === '-') { editing(); zoomAt(sel, 1 / 1.1, .5, .5); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') $('rmBtn').click();
+  else if (e.key === 'Escape') $('doneBtn').click();
+});
+mat.addEventListener('pointerdown', e => { if (e.target === mat) { swapFrom = -1; select(-1); buildSlots(); } });
+let wasWide = wide();
+const ro = new ResizeObserver(() => { if (wide() !== wasWide) { wasWide = wide(); thumbSig.clear(); renderList(); } layoutStage(); });
+ro.observe(mat);
+
+// ---------- photos shared from other apps (Android share sheet, via the service worker) ----------
+async function takeShared() {
+  if (!('caches' in window)) return;
+  try {
+    const c = await caches.open('share-inbox'), keys = await c.keys();
+    if (!keys.length) return;
+    const files = [];
+    for (const k of keys) {
+      const r = await c.match(k), name = decodeURIComponent(new URL(k.url).searchParams.get('name') || 'photo.jpg');
+      files.push(new File([await r.blob()], name, {type:r.headers.get('content-type') || 'image/jpeg'}));
+      await c.delete(k);
+    }
+    if (location.search) history.replaceState(null, '', location.pathname);
+    addFiles(files);
+  } catch (e) { console.warn('share inbox', e); }
+}
+
+// ---------- start ----------
+(async () => {
+  $('undo').disabled = true;
+  if (wide()) tab = 'all';
+  changed(false);
+  try {
+    const st = await idb('kv', 'readonly', s => s.get('state'));
+    const recs = await idb('photos', 'readonly', s => s.getAll()) || [];
+    const pr = await idb('printed', 'readonly', s => s.getAll()) || [];
+    printed = new Map(pr.map(p => [p.hash, p]));
+    for (let i = 0; i < recs.length; i++) {
+      setProg(i / recs.length, 'Opening saved photos…');
+      const r = recs[i];
+      try {
+        const {img, url} = await makeImg(r.blob);
+        if (!r.thumb) r.thumb = await toBlob(scaled(img, r.w, r.h, 240), 0.8);
+        photos.set(r.id, {...r, img, url, turl:URL.createObjectURL(r.thumb), crops:{}});
+      } catch (e) {}
+    }
+    setProg(-1);
+    if (st) {
+      Object.assign(S, st);
+      for (const sh of S.sheets) for (const sl of sh.slots) if (sl.pid && !photos.has(sl.pid)) sl.pid = null;
+    }
+    $('defLay').value = S.defLay; $('defOri').value = S.defOri;
+    changed(false);
+    if ([...photos.values()].some(p => p.faces == null)) addFiles([]);
+  } catch (e) { console.warn(e); }
+  await takeShared();
+  if ('serviceWorker' in navigator && /^https:|^http:\/\/localhost/.test(location.href)) {
+    navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'shared') takeShared(); });
+  }
+  if (window.claude && window.claude.use) { try { downloads = await window.claude.use('downloads'); } catch (e) { downloads = null; } }
+  setTimeout(loadFaces, 800);
+})();
+}
+</script>
+</body>
+</html>
