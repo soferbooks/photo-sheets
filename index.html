@@ -42,7 +42,7 @@ h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.0
 .lbl{display:none}
 .side{grid-area:side;background:var(--panel);border-top:1px solid var(--line);display:flex;gap:8px;padding:8px 12px;overflow-x:auto;scrollbar-width:thin}
 .side h2{display:none}
-.sheets{display:flex;gap:8px}
+.sheets{display:flex;gap:8px;flex:none}
 .sh{position:relative;flex:none;border:2px solid transparent;border-radius:8px;padding:4px;background:var(--bg);cursor:pointer;display:grid;gap:2px;justify-items:center;align-content:center;min-width:76px}
 .sh.on{border-color:var(--acc)}
 .sh canvas{display:block;box-shadow:0 1px 3px rgba(0,0,0,.25)}
@@ -154,9 +154,9 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
       <div class="busy hidden" id="busy"><div class="prog"><i id="progBar"></i></div><p class="note" id="progT"></p></div>
       <div class="empty-card" id="emptyCard">
         <strong>Add the photos you want printed</strong>
-        <p><b>On the phone:</b> in Google Photos, select the photos (or a whole album's), tap <b>Share</b>, then <b>Photo Sheets</b>.</p>
+        <p><b>On the phone:</b> in Google Photos, select the photos (or a whole album's), tap <b>Share</b>, then <b>Photo Sheets</b>. It shows in Share once the app is installed.</p>
         <p><b>On a computer:</b> in Google Photos, open the album, click <b>⋮</b> → <b>Download all</b>, and drop the zip here.</p>
-        <div class="row"><button class="pri" id="addBtn2">Choose photos</button></div>
+        <div class="row"><button class="pri" id="addBtn2">Choose photos</button><button class="inst hidden">Install the app</button></div>
       </div>
     </div>
     <div class="foot" id="foot">
@@ -197,9 +197,10 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
     </div>
     <div class="pane" id="pWait">
       <h2 id="waitH">Waiting to be placed</h2>
-      <div class="wait" id="wait"></div>
       <p class="note" id="waitEmpty">Every photo is on a sheet.</p>
-      <button class="pri hidden" id="fillBtn">Put them on sheets</button>
+      <button class="pri hidden" id="fillBtn">Put them all on sheets</button>
+      <p class="note hidden" id="waitTip">Or tap one photo to put it in the next empty spot.</p>
+      <div class="wait" id="wait"></div>
     </div>
     <div class="pane" id="pMore">
       <h2>New sheets use</h2>
@@ -210,7 +211,8 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
       <p class="note">“Best fit” turns each new sheet so most photos keep their own shape.</p>
       <h2>Already printed</h2>
       <p class="note" id="printedT">Nothing saved yet.</p>
-      <p class="note">A photo counts as printed once its sheet is saved or shared. If it is added again later, even from another album, it is skipped so it isn't printed twice.</p>
+      <p class="note">A photo counts as printed once its sheet is saved or shared. If it is added again later, even from another album, the app warns you before it can print twice.</p>
+      <button class="inst hidden">Install the app</button>
       <div class="row"><button id="clearPrinted">Forget printed list</button><button id="startOver">Start over</button></div>
       <p class="note">Sheets are 1800×1200 JPGs (300 dpi, exactly 4×6). Order them as 4×6 prints.</p>
     </div>
@@ -225,6 +227,16 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
     <button class="pri" id="shareBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3m0 0L8 7m4-4l4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg>Share to a print or photo app</button>
     <button id="dlBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Save to this device</button>
     <button class="ghost" id="closeDlg">Close</button>
+  </div>
+</div>
+<div class="modal" id="repDlg">
+  <div class="card" role="dialog" aria-labelledby="repH">
+    <h2 id="repH"></h2>
+    <p class="note" id="repT"></p>
+    <div class="wait" id="repPics"></div>
+    <p class="note" id="repMore"></p>
+    <button class="pri" id="repSkip">Skip</button>
+    <button id="repAdd">Add again anyway</button>
   </div>
 </div>
 <div class="toast" id="toast"><span id="toastT"></span><button id="toastB" class="hidden"></button></div>
@@ -351,6 +363,8 @@ function slotAspect(sh, i) { const r = rectsIn(sh)[i]; return r.w / r.h; }
 async function applyAuto(sh, i) {
   const sl = sh.slots[i], ph = photos.get(sl?.pid);
   if (!ph || !ph.img) return;
+  await ensureFaces(ph);
+  if (sh.slots[i] !== sl || !sl.auto) return;
   const res = await autoCrop(ph, slotAspect(sh, i));
   if (sh.slots[i] !== sl || !sl.auto) return;
   Object.assign(sl, res);
@@ -371,6 +385,10 @@ function loadFaces() {                      // the single-file version already c
     } catch (e) { console.warn('face model', e); return false; }
   })();
   return faceReady;
+}
+function ensureFaces(ph) {
+  if (ph.faces != null) return null;
+  return ph.facing = ph.facing || detectFaces(ph).then(f => { if (ph.faces == null) { ph.faces = f; ph.crops = {}; if (photos.has(ph.id)) putPhoto(ph); } ph.facing = null; });
 }
 async function detectFaces(ph) {
   if (!(await loadFaces())) return [];
@@ -438,7 +456,12 @@ async function decode(blob, name) {
   try { await img.decode(); } finally { URL.revokeObjectURL(url); }
   return img;
 }
-function toBlob(c, q) { return new Promise(r => c.toBlob(r, 'image/jpeg', q)); }
+async function toBlob(c, q) {              // canvas.toBlob waits for idle time (seconds on a busy page); this encodes at once
+  const b = atob(c.toDataURL('image/jpeg', q).split(',')[1]), u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  await new Promise(r => setTimeout(r));    // let the progress bar repaint
+  return new Blob([u], {type:'image/jpeg'});
+}
 function scaled(img, w, h, max) {
   const s = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
   c.width = Math.round(w * s); c.height = Math.round(h * s);
@@ -453,11 +476,12 @@ async function addFiles(list) {
   if (busy) return;
   busy = true;
   const items = [];
-  const stats = {added:0, dup:0, printed:0, bad:[], skipped:0, skippedPhotos:[]};
+  const stats = {added:0, bad:[], skipped:0, repeats:[]};
   setProg(0, 'Opening files…');
   while (pendingFiles.length) {
     const f = pendingFiles.shift();
-    if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) {
+    if (f.again) items.push(f);              // a repeat she chose to add anyway
+    else if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) {
       try {
         const z = await JSZip.loadAsync(f);
         const ents = Object.values(z.files).filter(e => !e.dir && !/(^|\/)(__MACOSX|\.)/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric:true}));
@@ -475,25 +499,41 @@ async function addFiles(list) {
     setProg(i / items.length, `Adding photo ${i + 1} of ${items.length}`);
     try {
       const buf = await it.blob.arrayBuffer(), hash = await sha(buf);
-      if (known.has(hash)) { stats.dup++; continue; }
-      if (printed.has(hash)) { stats.printed++; stats.skippedPhotos.push(it); known.add(hash); continue; }
+      if (!it.again && (known.has(hash) || printed.has(hash))) {
+        stats.repeats.push({name:it.name, blob:it.blob, again:true, why:printed.has(hash) ? 'printed' : 'here'}); continue;
+      }
       known.add(hash);
       await addOne(it, hash);
       stats.added++;
     } catch (e) { console.warn(e); stats.bad.push(it.name); }
   }
-  const need = [...photos.values()].filter(p => p.faces == null);
-  for (let i = 0; i < need.length; i++) {
-    setProg(i / need.length, `Finding faces ${i + 1} of ${need.length}`);
-    need[i].faces = await detectFaces(need[i]); need[i].crops = {};
-    putPhoto(need[i]);
-  }
   setProg(-1);
   busy = false;
-  if (stats.added) await autoFill();
-  else changed(false);
-  if (items.length || stats.skipped || stats.bad.length) report(stats);
-  if (pendingFiles.length) addFiles([]);
+  changed(false);
+  if (stats.added && !wide()) openTab('pWait');
+  if (stats.added || stats.skipped || stats.bad.length) report(stats);
+  if (stats.repeats.length) askRepeats(stats.repeats);
+  if (pendingFiles.length) await addFiles([]);
+}
+let repeats = [];
+function askRepeats(list) {
+  repeats.push(...list);
+  const n = repeats.length, pr = repeats.filter(x => x.why === 'printed').length, here = n - pr, parts = [];
+  if (here) parts.push(`${here} ${here === 1 ? 'is' : 'are'} already in the app`);
+  if (pr) parts.push(`${pr} ${pr === 1 ? 'was' : 'were'} already printed`);
+  $('repH').textContent = n === 1 ? 'You already have this photo' : `You already have these ${n} photos`;
+  $('repT').textContent = `${parts.join(' and ')}. Adding ${n === 1 ? 'it' : 'them'} again means ${n === 1 ? 'it' : 'they'} can print twice.`;
+  const box = $('repPics');
+  box.querySelectorAll('img').forEach(im => URL.revokeObjectURL(im.src));
+  box.replaceChildren(...repeats.slice(0, 8).map(x => { const d = document.createElement('div'), im = document.createElement('img'); d.className = 'th'; im.alt = x.name; im.src = URL.createObjectURL(x.blob); im.onerror = () => im.remove(); d.appendChild(im); return d; }));
+  $('repMore').textContent = n > 8 ? `and ${n - 8} more` : '';
+  $('repDlg').classList.add('show');
+}
+function endRepeats(add) {
+  const list = repeats; repeats = [];
+  $('repPics').querySelectorAll('img').forEach(im => URL.revokeObjectURL(im.src));
+  $('repPics').replaceChildren(); $('repDlg').classList.remove('show');
+  if (add) addFiles(list); else toast(`${plural(list.length, 'photo')} skipped`);
 }
 async function addOne(it, hash) {
   const img0 = await decode(it.blob, it.name);
@@ -507,16 +547,11 @@ async function addOne(it, hash) {
 }
 function report(st) {
   const parts = [];
-  if (st.added) parts.push(`${plural(st.added, 'photo')} added`);
-  if (st.dup) parts.push(`${st.dup} already added, skipped`);
-  if (st.printed) parts.push(`${st.printed} already printed, skipped`);
+  if (st.added) parts.push(`${plural(st.added, 'photo')} added to Waiting`);
   if (st.skipped) parts.push(`${plural(st.skipped, 'video or other file')} ignored`);
   if (st.bad.length) parts.push(`couldn't open ${st.bad.slice(0, 3).join(', ')}${st.bad.length > 3 ? '…' : ''}`);
   if (!parts.length) parts.push('No photos found');
-  toast(parts.join(' · '), st.printed ? {label:'Add anyway', fn:async () => {
-    for (const it of st.skippedPhotos) { try { const hash = await sha(await it.blob.arrayBuffer()); if (![...photos.values()].some(p => p.hash === hash)) await addOne(it, hash); } catch (e) {} }
-    await addFiles([]); await autoFill();
-  }} : null, 9000);
+  toast(parts.join(' · '), null, 6000);
 }
 function setProg(p, t) {
   $('busy').classList.toggle('hidden', p < 0);
@@ -556,12 +591,16 @@ async function autoFill() {
     S.sheets.push(sh); touched.add(sh);
   }
   if (!sheet() || !sheet().slots.some(s => s.pid)) S.cur = Math.min(first, S.sheets.length - 1);
-  for (const sh of touched) await refreshAuto(sh);
-  if (tab === 'pWait' && !waiting().length) tab = '';
+  if (tab === 'pWait') openTab('');
+  changed(true);
+  let k = 0;
+  for (const sh of touched) { setProg(k++ / touched.size, `Cropping sheet ${k} of ${touched.size}`); await refreshAuto(sh); }
+  setProg(-1);
   changed(true);
 }
 function placeIn(sh, j, pid) {
   snap(); Object.assign(sh.slots[j], {pid, z:1, cx:.5, cy:.5, auto:true}); sh.done = false;
+  changed(true);
   refreshAuto(sh).then(() => changed(true));
 }
 function setLayout(key) {
@@ -817,14 +856,17 @@ function renderTray() {
     d.onclick = () => {
       const sh = sheet(); if (!sh) return;
       const j = sel >= 0 && !sh.slots[sel].pid ? sel : sh.slots.findIndex(s => !s.pid);
-      if (j < 0) { toast(sel >= 0 ? 'Take a photo off this sheet first, or pick an empty spot' : 'This sheet is full. Tap “Put them on sheets”'); return; }
+      if (j < 0) {
+        toast('This sheet is full', {label:'Start a new sheet', fn:() => { if (!photos.has(ph.id) || placedIds().has(ph.id)) return; S.sheets.push(newSheet(S.defLay, S.defOri === 'auto' ? bestOrient(S.defLay, [ph]) : S.defOri)); S.cur = S.sheets.length - 1; sel = 0; placeIn(sheet(), 0, ph.id); }}, 6000);
+        return;
+      }
       sel = j; placeIn(sh, j, ph.id);
     };
     box.appendChild(d);
   });
   $('waitEmpty').classList.toggle('hidden', w.length > 0);
   $('waitEmpty').textContent = photos.size ? 'Every photo is on a sheet.' : 'No photos yet.';
-  $('fillBtn').classList.toggle('hidden', !w.length);
+  $('fillBtn').classList.toggle('hidden', !w.length); $('waitTip').classList.toggle('hidden', !w.length);
   $('printedT').innerHTML = printed.size ? `<b>${printed.size}</b> photo${printed.size > 1 ? 's' : ''} printed so far.` : 'Nothing saved yet.';
 }
 function renderCount() {
@@ -996,6 +1038,12 @@ $('saveBtn').onclick = openSave;
 $('closeDlg').onclick = closeSave;
 $('saveDlg').onclick = e => { if (e.target === $('saveDlg')) closeSave(); };
 document.querySelectorAll('#saveDlg [data-w]').forEach(b => b.onclick = () => { which = b.dataset.w; document.querySelectorAll('#saveDlg [data-w]').forEach(x => x.classList.toggle('on', x === b)); prepare(); });
+$('repSkip').onclick = () => endRepeats(false); $('repAdd').onclick = () => endRepeats(true);
+let installEvt = null;                      // Chrome offers this when the app can be installed
+const showInst = on => document.querySelectorAll('.inst').forEach(b => b.classList.toggle('hidden', !on));
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; showInst(true); layoutStage(); });
+window.addEventListener('appinstalled', () => { installEvt = null; showInst(false); toast('Installed. Photo Sheets will now show in the Share menu.'); });
+document.querySelectorAll('.inst').forEach(b => b.onclick = async () => { if (!installEvt) return; const ev = installEvt; installEvt = null; showInst(false); await ev.prompt(); });
 $('shareBtn').onclick = shareNow; $('dlBtn').onclick = saveNow;
 $('zoom').oninput = () => {
   const sh = sheet(), sl = sh.slots[sel], ph = photos.get(sl?.pid); if (!ph) return;
@@ -1037,19 +1085,21 @@ const ro = new ResizeObserver(() => { if (wide() !== wasWide) { wasWide = wide()
 ro.observe(mat);
 
 // ---------- photos shared from other apps (Android share sheet, via the service worker) ----------
-async function takeShared() {
+let taking = null;
+function takeShared() { return taking = (taking || Promise.resolve()).then(readInbox); }   // one at a time, so nothing is read twice
+async function readInbox() {
   if (!('caches' in window)) return;
   try {
     const c = await caches.open('share-inbox'), keys = await c.keys();
     if (!keys.length) return;
     const files = [];
     for (const k of keys) {
-      const r = await c.match(k), name = decodeURIComponent(new URL(k.url).searchParams.get('name') || 'photo.jpg');
+      const r = await c.match(k), name = new URL(k.url).searchParams.get('name') || 'photo.jpg';
       files.push(new File([await r.blob()], name, {type:r.headers.get('content-type') || 'image/jpeg'}));
-      await c.delete(k);
     }
     if (location.search) history.replaceState(null, '', location.pathname);
-    addFiles(files);
+    await addFiles(files);
+    for (const k of keys) await c.delete(k);   // only after they are safely stored
   } catch (e) { console.warn('share inbox', e); }
 }
 
@@ -1061,6 +1111,7 @@ async function takeShared() {
   try {
     const st = await idb('kv', 'readonly', s => s.get('state'));
     const recs = await idb('photos', 'readonly', s => s.getAll()) || [];
+    recs.sort((a, b) => (a.added || 0) - (b.added || 0));
     const pr = await idb('printed', 'readonly', s => s.getAll()) || [];
     printed = new Map(pr.map(p => [p.hash, p]));
     for (let i = 0; i < recs.length; i++) {
@@ -1079,7 +1130,6 @@ async function takeShared() {
     }
     $('defLay').value = S.defLay; $('defOri').value = S.defOri;
     changed(false);
-    if ([...photos.values()].some(p => p.faces == null)) addFiles([]);
   } catch (e) { console.warn(e); }
   await takeShared();
   if ('serviceWorker' in navigator && /^https:|^http:\/\/localhost/.test(location.href)) {
