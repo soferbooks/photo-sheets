@@ -95,6 +95,8 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
 .th .x{position:absolute;right:2px;top:2px;min-height:28px;width:28px;padding:0;border-radius:50%;background:rgba(20,32,42,.8);color:#fff;border:0;font-size:18px}
 .note{font-size:13px;color:var(--soft);margin:0}
 .note b{color:var(--ink)}
+.fail{border:1px solid var(--acc);border-radius:10px;padding:10px;display:grid;gap:8px}
+.fail .note{color:var(--ink);overflow-wrap:anywhere}
 .prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .prog i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -138,7 +140,7 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
       <button class="pri" id="addBtn" aria-label="Add photos"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add<span class="lbl"> photos</span></span></button>
       <button id="saveBtn" aria-label="Save or share sheets"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><span class="lbl">Save sheets</span></button>
     </div>
-    <input type="file" id="file" multiple accept="image/*,.heic,.heif,.zip" class="hidden">
+    <input type="file" id="file" multiple accept="image/*,.heic,.heif,.hif,.zip" class="hidden">
   </header>
 
   <aside class="side">
@@ -197,6 +199,7 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
     </div>
     <div class="pane" id="pWait">
       <h2 id="waitH">Waiting to be placed</h2>
+      <div class="fail hidden" id="failBox"><p class="note" id="failT"></p><div class="row"><button id="failTry">Try again</button><button class="ghost" id="failForget">Forget them</button></div></div>
       <p class="note" id="waitEmpty">Every photo is on a sheet.</p>
       <button class="pri hidden" id="fillBtn">Put them all on sheets</button>
       <p class="note hidden" id="waitTip">Or tap one photo to put it in the next empty spot.</p>
@@ -438,23 +441,40 @@ function undo() {
 }
 
 // ---------- importing ----------
-const IMG_EXT = /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i;
+const IMG_EXT = /\.(jpe?g|png|webp|gif|bmp|heic|heif|hif|avif)$/i;
 async function sha(buf) {
   try { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }
   catch (e) { let h = 2166136261; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 7) h = Math.imul(h ^ u[i], 16777619); return 'f' + (h >>> 0).toString(16) + '-' + u.length; }
 }
 let heicP = null;
-function loadHeic() { if (!heicP) heicP = window.heic2any ? Promise.resolve() : loadScript('lib/heic2any.min.js'); return heicP; }
-async function decode(blob, name) {
-  if (/\.(heic|heif)$/i.test(name) || /hei[cf]/.test(blob.type)) {
+function loadHeic() {
+  if (!heicP) heicP = (window.HeicTo ? Promise.resolve() : loadScript('lib/heic-to.js')).catch(e => { heicP = null; throw e; });
+  return heicP;
+}
+function within(ms, p) { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('took too long')), ms); })]).finally(() => clearTimeout(t)); }
+async function isHeic(blob) {               // go by the file's contents: phones often mislabel these
+  const u = new Uint8Array(await blob.slice(0, 256).arrayBuffer()), t = String.fromCharCode(...u);
+  if (t.slice(4, 8) !== 'ftyp') return false;
+  const len = Math.min(256, (u[0] << 24 | u[1] << 16 | u[2] << 8 | u[3]) >>> 0), brands = t.slice(8, len);
+  return !/avi[fs]/.test(brands) && /hei[cxms]|hev[cxms]|mif1|msf1/.test(brands);
+}
+async function isP3(blob) {                 // iPhone photos use the wider Display P3 colours
+  const t = new TextDecoder('latin1').decode(await blob.slice(0, 65536).arrayBuffer());
+  return /Display P3|D\0i\0s\0p\0l\0a\0y\0 \0P\x003/.test(t);
+}
+async function decode(blob) {               // any photo file -> canvas of at most MAXEDGE
+  if (await isHeic(blob)) {
     await loadHeic();
-    const out = await heic2any({blob, toType:'image/jpeg', quality:0.92});
-    blob = Array.isArray(out) ? out[0] : out;
+    const bm = await within(60000, HeicTo({blob, type:'bitmap'}));
+    const c = scaled(bm, bm.width, bm.height, MAXEDGE); bm.close();
+    if (await isP3(blob)) {
+      try { const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height); x.putImageData(new ImageData(d.data, c.width, c.height, {colorSpace:'display-p3'}), 0, 0); } catch (e) {}
+    }
+    return c;
   }
   const url = URL.createObjectURL(blob), img = new Image();
   img.src = url;
-  try { await img.decode(); } finally { URL.revokeObjectURL(url); }
-  return img;
+  try { await img.decode(); return scaled(img, img.naturalWidth, img.naturalHeight, MAXEDGE); } finally { URL.revokeObjectURL(url); }
 }
 async function toBlob(c, q) {              // canvas.toBlob waits for idle time (seconds on a busy page); this encodes at once
   const b = atob(c.toDataURL('image/jpeg', q).split(',')[1]), u = new Uint8Array(b.length);
@@ -489,7 +509,7 @@ async function addFiles(list) {
           if (IMG_EXT.test(e.name)) items.push({name:e.name.split('/').pop(), blob:await e.async('blob')});
           else stats.skipped++;
         }
-      } catch (e) { stats.bad.push(f.name); }
+      } catch (e) { stats.bad.push(f.name); keepFailed(f.name, f); }
     } else if (IMG_EXT.test(f.name) || /^image\//.test(f.type)) items.push({name:f.name, blob:f});
     else stats.skipped++;
   }
@@ -497,23 +517,33 @@ async function addFiles(list) {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     setProg(i / items.length, `Adding photo ${i + 1} of ${items.length}`);
+    let hash = '';
     try {
-      const buf = await it.blob.arrayBuffer(), hash = await sha(buf);
+      hash = await sha(await it.blob.arrayBuffer());
       if (!it.again && (known.has(hash) || printed.has(hash))) {
         stats.repeats.push({name:it.name, blob:it.blob, again:true, why:printed.has(hash) ? 'printed' : 'here'}); continue;
       }
       known.add(hash);
       await addOne(it, hash);
       stats.added++;
-    } catch (e) { console.warn(e); stats.bad.push(it.name); }
+    } catch (e) { console.warn(e); stats.bad.push(it.name); known.delete(hash); keepFailed(it.name, it.blob); }
   }
   setProg(-1);
   busy = false;
+  await saveFailed();
   changed(false);
-  if (stats.added && !wide()) openTab('pWait');
+  if ((stats.added || stats.bad.length) && !wide()) openTab('pWait');
   if (stats.added || stats.skipped || stats.bad.length) report(stats);
   if (stats.repeats.length) askRepeats(stats.repeats);
   if (pendingFiles.length) await addFiles([]);
+}
+let failed = [];                            // photos that would not open: kept so they can be tried again
+const keepFailed = (name, blob) => { if (!failed.some(f => f.name === name && f.blob.size === blob.size)) failed.push({name, blob}); };
+const saveFailed = () => idb('kv', 'readwrite', st => st.put(failed, 'failed'));
+function renderFailed() {
+  const n = failed.length;
+  $('failBox').classList.toggle('hidden', !n);
+  if (n) $('failT').textContent = `${plural(n, 'photo')} couldn't be opened: ${failed.slice(0, 4).map(f => f.name).join(', ')}${n > 4 ? ` and ${n - 4} more` : ''}`;
 }
 let repeats = [];
 function askRepeats(list) {
@@ -536,8 +566,7 @@ function endRepeats(add) {
   if (add) addFiles(list); else toast(`${plural(list.length, 'photo')} skipped`);
 }
 async function addOne(it, hash) {
-  const img0 = await decode(it.blob, it.name);
-  const c = scaled(img0, img0.naturalWidth, img0.naturalHeight, MAXEDGE);
+  const c = await decode(it.blob);
   const blob = await toBlob(c, 0.93), thumb = await toBlob(scaled(c, c.width, c.height, 240), 0.8);
   const {img, url} = await makeImg(blob);
   const ph = {id:uid(), hash, name:it.name, w:c.width, h:c.height, faces:null, blob, thumb, img, url, turl:URL.createObjectURL(thumb), crops:{}, added:Date.now()};
@@ -549,7 +578,7 @@ function report(st) {
   const parts = [];
   if (st.added) parts.push(`${plural(st.added, 'photo')} added to Waiting`);
   if (st.skipped) parts.push(`${plural(st.skipped, 'video or other file')} ignored`);
-  if (st.bad.length) parts.push(`couldn't open ${st.bad.slice(0, 3).join(', ')}${st.bad.length > 3 ? '…' : ''}`);
+  if (st.bad.length) parts.push(`${st.bad.length} couldn't be opened, see Waiting`);
   if (!parts.length) parts.push('No photos found');
   toast(parts.join(' · '), null, 6000);
 }
@@ -864,6 +893,7 @@ function renderTray() {
     };
     box.appendChild(d);
   });
+  renderFailed();
   $('waitEmpty').classList.toggle('hidden', w.length > 0);
   $('waitEmpty').textContent = photos.size ? 'Every photo is on a sheet.' : 'No photos yet.';
   $('fillBtn').classList.toggle('hidden', !w.length); $('waitTip').classList.toggle('hidden', !w.length);
@@ -1038,6 +1068,8 @@ $('saveBtn').onclick = openSave;
 $('closeDlg').onclick = closeSave;
 $('saveDlg').onclick = e => { if (e.target === $('saveDlg')) closeSave(); };
 document.querySelectorAll('#saveDlg [data-w]').forEach(b => b.onclick = () => { which = b.dataset.w; document.querySelectorAll('#saveDlg [data-w]').forEach(x => x.classList.toggle('on', x === b)); prepare(); });
+$('failTry').onclick = () => { if (busy) return; const l = failed; failed = []; addFiles(l.map(f => new File([f.blob], f.name, {type:f.blob.type}))); };
+twoClick($('failForget'), 'Tap again to forget', () => { failed = []; saveFailed(); renderFailed(); });
 $('repSkip').onclick = () => endRepeats(false); $('repAdd').onclick = () => endRepeats(true);
 let installEvt = null;                      // Chrome offers this when the app can be installed
 const showInst = on => document.querySelectorAll('.inst').forEach(b => b.classList.toggle('hidden', !on));
@@ -1113,6 +1145,7 @@ async function readInbox() {
     const recs = await idb('photos', 'readonly', s => s.getAll()) || [];
     recs.sort((a, b) => (a.added || 0) - (b.added || 0));
     const pr = await idb('printed', 'readonly', s => s.getAll()) || [];
+    failed = await idb('kv', 'readonly', s => s.get('failed')) || [];
     printed = new Map(pr.map(p => [p.hash, p]));
     for (let i = 0; i < recs.length; i++) {
       setProg(i / recs.length, 'Opening saved photos…');
@@ -1131,11 +1164,11 @@ async function readInbox() {
     $('defLay').value = S.defLay; $('defOri').value = S.defOri;
     changed(false);
   } catch (e) { console.warn(e); }
-  await takeShared();
   if ('serviceWorker' in navigator && /^https:|^http:\/\/localhost/.test(location.href)) {
     navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
     navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'shared') takeShared(); });
   }
+  takeShared();
   if (window.claude && window.claude.use) { try { downloads = await window.claude.use('downloads'); } catch (e) { downloads = null; } }
   setTimeout(loadFaces, 800);
 })();
