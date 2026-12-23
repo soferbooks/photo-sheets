@@ -93,6 +93,9 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
 .th{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#ddd;cursor:pointer;border:2px solid transparent}
 .th img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .th .x{position:absolute;right:2px;top:2px;min-height:28px;width:28px;padding:0;border-radius:50%;background:rgba(20,32,42,.8);color:#fff;border:0;font-size:18px}
+.th .x{display:none}
+.th.arm .x{display:inline-flex;inset:0;width:100%;height:100%;border-radius:0;background:rgba(20,32,42,.72);font-size:14px;font-weight:600}
+#wait .th{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .note{font-size:13px;color:var(--soft);margin:0}
 .note b{color:var(--ink)}
 .fail{border:1px solid var(--acc);border-radius:10px;padding:10px;display:grid;gap:8px}
@@ -202,7 +205,7 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
       <div class="fail hidden" id="failBox"><p class="note" id="failT"></p><div class="row"><button id="failTry">Try again</button><button class="ghost" id="failForget">Forget them</button></div></div>
       <p class="note" id="waitEmpty">Every photo is on a sheet.</p>
       <button class="pri hidden" id="fillBtn">Put them all on sheets</button>
-      <p class="note hidden" id="waitTip">Or tap one photo to put it in the next empty spot.</p>
+      <p class="note hidden" id="waitTip">Or tap one photo to put it in the next empty spot. Hold a photo to remove it.</p>
       <div class="wait" id="wait"></div>
     </div>
     <div class="pane" id="pMore">
@@ -869,6 +872,24 @@ function renderList() {
   box.replaceChildren(...keep);
   box.querySelector('.on')?.scrollIntoView({block:'nearest', inline:'nearest'});
 }
+// Remove shows only after holding a waiting photo (or right-clicking it), so it can't be hit by accident.
+function disarm() { document.querySelectorAll('#wait .th.arm').forEach(o => o.classList.remove('arm')); }
+function holdToRemove(d) {
+  let t = 0, x0 = 0, y0 = 0;
+  const arm = () => { clearTimeout(t); disarm(); d.classList.add('arm'); };
+  const stop = () => clearTimeout(t);
+  d.addEventListener('pointerdown', e => {
+    d.held = false; stop();
+    d.draggable = e.pointerType === 'mouse';   // on touch, a hold would start a drag instead
+    if (e.button || !e.isPrimary || d.classList.contains('arm')) return;
+    x0 = e.clientX; y0 = e.clientY;
+    t = setTimeout(() => { d.held = true; arm(); navigator.vibrate?.(20); }, 550);
+  });
+  d.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+  for (const n of ['pointerup', 'pointercancel', 'pointerleave', 'dragstart']) d.addEventListener(n, stop);
+  d.addEventListener('contextmenu', e => { e.preventDefault(); if (!d.held) { d.held = e.pointerType === 'touch'; arm(); } });
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#wait .th.arm')) disarm(); });
 function renderTray() {
   const w = waiting(), box = $('wait');
   $('waitH').textContent = `Waiting to be placed (${w.length})`;
@@ -878,11 +899,12 @@ function renderTray() {
     const d = document.createElement('div');
     d.className = 'th'; d.draggable = true; d.title = ph.name;
     const im = document.createElement('img'); im.src = ph.turl || ph.url; im.alt = ''; d.appendChild(im);
-    const x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Remove this photo'); x.textContent = '×';
-    x.onclick = e => { e.stopPropagation(); removePhoto(ph.id); };
-    d.appendChild(x);
+    const x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Remove this photo'); x.textContent = 'Remove';
+    x.onclick = e => { e.stopPropagation(); if (d.held) { d.held = false; return; } removePhoto(ph.id); };
+    d.appendChild(x); holdToRemove(d);
     d.addEventListener('dragstart', e => { e.dataTransfer.setData('text/x-photo', ph.id); e.dataTransfer.effectAllowed = 'move'; });
     d.onclick = () => {
+      if (d.held) { d.held = false; return; }
       const sh = sheet(); if (!sh) return;
       const j = sel >= 0 && !sh.slots[sel].pid ? sel : sh.slots.findIndex(s => !s.pid);
       if (j < 0) {
