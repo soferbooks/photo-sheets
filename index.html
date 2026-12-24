@@ -230,8 +230,10 @@ input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
     <h2 id="saveH">Save sheets for printing</h2>
     <div class="seg" role="group" aria-label="Which sheets"><button data-w="new" id="wNew">New</button><button data-w="cur">This sheet</button><button data-w="all">All</button></div>
     <p class="note" id="saveInfo"></p>
-    <button class="pri" id="shareBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3m0 0L8 7m4-4l4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg>Share to a print or photo app</button>
+    <button class="pri" id="shareBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3m0 0L8 7m4-4l4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg><span id="shareL">Share to a print or photo app</span></button>
     <button id="dlBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Save to this device</button>
+    <button class="pri hidden" id="dlYes">Yes, all there</button>
+    <button class="hidden" id="dlZip">No, save as one zip file</button>
     <button class="ghost" id="closeDlg">Close</button>
   </div>
 </div>
@@ -961,6 +963,22 @@ async function rotateSel() {
 // ---------- saving and sharing ----------
 function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 let which = 'new', prepared = null, prepToken = 0;
+// Android refuses to share more than 10 files or 50 MB in one go, so sheets are shared in groups.
+const SHARE_MAX = 10, SHARE_BYTES = 45 * 1024 * 1024;
+let shareFrom = 0;
+function shareGroup(from) {
+  let to = from, size = 0;
+  while (to < prepared.length && to - from < SHARE_MAX && (to === from || size + prepared[to].blob.size <= SHARE_BYTES)) size += prepared[to++].blob.size;
+  return prepared.slice(from, to);
+}
+function showShare() {
+  const n = prepared.length, g = shareGroup(shareFrom).length;
+  $('shareL').textContent = g === n ? 'Share to a print or photo app' : g === 1 ? `Share sheet ${shareFrom + 1} of ${n}` : `Share sheets ${shareFrom + 1}–${shareFrom + g} of ${n}`;
+}
+function askSaved(on) {
+  $('dlYes').classList.toggle('hidden', !on); $('dlZip').classList.toggle('hidden', !on); $('dlBtn').classList.toggle('hidden', on);
+  if (on) $('shareBtn').classList.add('hidden');
+}
 function chosen() {
   const filled = S.sheets.filter(s => s.slots.some(x => x.pid));
   if (which === 'cur') return sheet() && sheet().slots.some(x => x.pid) ? [sheet()] : [];
@@ -969,13 +987,13 @@ function chosen() {
 }
 async function prepare() {                  // make the JPGs as soon as the dialog opens, so Share works on the first tap
   const list = chosen(), tok = ++prepToken;
-  prepared = null;
+  prepared = null; shareFrom = 0; askSaved(false); $('shareL').textContent = 'Share to a print or photo app';
   $('shareBtn').disabled = $('dlBtn').disabled = true;
   if (!list.length) { $('saveInfo').textContent = which === 'new' ? 'Every sheet has already been saved. Pick “All” to save them again.' : 'Nothing on this sheet yet.'; return; }
   const files = [];
   for (let i = 0; i < list.length; i++) {
     $('saveInfo').textContent = `Preparing ${i + 1} of ${list.length}…`;
-    const blob = await toBlob(renderSheet(list[i], DPI), 0.95);
+    const c = renderSheet(list[i], DPI), blob = await toBlob(c, 0.95); c.width = c.height = 0;   // free the memory now
     if (tok !== prepToken) return;
     files.push({sh:list[i], name:`sheet-${String(S.sheets.indexOf(list[i]) + 1).padStart(2, '0')}-${today()}.jpg`, blob});
   }
@@ -983,7 +1001,8 @@ async function prepare() {                  // make the JPGs as soon as the dial
   const w = waiting().length;
   $('saveInfo').textContent = `${plural(files.length, 'sheet')} ready, ${plural(files.reduce((t, f) => t + f.sh.slots.filter(s => s.pid).length, 0), 'photo')}.` + (w ? ` ${w} more ${w === 1 ? 'photo is' : 'photos are'} not placed yet.` : '');
   const canShare = !!(navigator.canShare && navigator.canShare({files:[new File([files[0].blob], files[0].name, {type:'image/jpeg'})]}));
-  $('shareBtn').classList.toggle('hidden', !canShare);
+  $('shareBtn').classList.toggle('hidden', !canShare); showShare();
+  if (canShare && shareGroup(0).length < files.length) $('saveInfo').textContent += ` Phones share up to ${SHARE_MAX} at a time, so tap Share once for each group.`;
   $('shareBtn').disabled = $('dlBtn').disabled = false;
 }
 function openSave() {
@@ -1003,28 +1022,47 @@ async function markDone(list) {
 }
 async function shareNow() {
   if (!prepared) return;
-  const files = prepared.map(f => new File([f.blob], f.name, {type:'image/jpeg'}));
+  const tok = prepToken, total = prepared.length, group = shareGroup(shareFrom);
   try {
-    await navigator.share({files, title:'Photo sheets'});
-    await markDone(prepared.map(f => f.sh)); closeSave(); toast(`${plural(files.length, 'sheet')} shared`);
-  } catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work here. Try “Save to this device”.'); }
+    await navigator.share({files:group.map(f => new File([f.blob], f.name, {type:'image/jpeg'})), title:'Photo sheets'});
+  } catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work here. Try “Save to this device”.'); return; }
+  await markDone(group.map(f => f.sh));
+  if (tok !== prepToken) return;
+  shareFrom += group.length;
+  if (shareFrom >= total) { closeSave(); toast(`${plural(total, 'sheet')} shared`); return; }
+  $('saveInfo').textContent = `${shareFrom} of ${total} sheets shared. Tap again for the next ones.`;
+  showShare();
 }
 function anchorSave(name, blob) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 600000);
 }
-async function saveNow() {
+async function saveNow(asZip) {
   if (!prepared) return;
-  const list = prepared;
+  const list = prepared, tok = prepToken;
+  $('dlBtn').disabled = $('dlZip').disabled = true;
   try {
-    if (list.length > 1 && (wide() || downloads)) {
+    if (list.length > 1 && (wide() || downloads || asZip)) {
       const zip = new JSZip(); list.forEach(f => zip.file(f.name, f.blob));
       const blob = await zip.generateAsync({type:'blob'});
       if (downloads) await downloads.save({filename:`photo-sheets-${today()}.zip`, data:blob}); else anchorSave(`photo-sheets-${today()}.zip`, blob);
     } else if (downloads) await downloads.save({filename:list[0].name, data:list[0].blob});
-    else for (const f of list) { anchorSave(f.name, f.blob); await new Promise(r => setTimeout(r, 400)); }
+    else for (let i = 0; i < list.length; i++) {
+      if (tok !== prepToken) return;
+      if (list.length > 1) $('saveInfo').textContent = `Saving ${i + 1} of ${list.length}… If the phone asks about multiple files, tap Allow.`;
+      anchorSave(list[i].name, list[i].blob); await new Promise(r => setTimeout(r, 400));
+    }
   } catch (e) { if (e && e.code !== 'declined') toast('Could not save: ' + (e.message || 'unavailable')); return; }
-  await markDone(list.map(f => f.sh)); closeSave();
+  finally { if (tok === prepToken) $('dlBtn').disabled = $('dlZip').disabled = false; }
+  if (tok !== prepToken) return;
+  if (list.length > 1 && !wide() && !downloads && !asZip) {   // the phone can block all but the first without telling us, so ask
+    $('saveInfo').textContent = `Look in Downloads: are all ${list.length} sheets there?`; askSaved(true); return;
+  }
+  await savedOk();
+}
+async function savedOk() {
+  if (!prepared) return;
+  const list = prepared; await markDone(list.map(f => f.sh)); closeSave();
   toast(`${plural(list.length, 'sheet')} saved` + (wide() ? '' : ' to Downloads'));
 }
 
@@ -1098,7 +1136,7 @@ const showInst = on => document.querySelectorAll('.inst').forEach(b => b.classLi
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; showInst(true); layoutStage(); });
 window.addEventListener('appinstalled', () => { installEvt = null; showInst(false); toast('Installed. Photo Sheets will now show in the Share menu.'); });
 document.querySelectorAll('.inst').forEach(b => b.onclick = async () => { if (!installEvt) return; const ev = installEvt; installEvt = null; showInst(false); await ev.prompt(); });
-$('shareBtn').onclick = shareNow; $('dlBtn').onclick = saveNow;
+$('shareBtn').onclick = shareNow; $('dlBtn').onclick = () => saveNow(); $('dlZip').onclick = () => saveNow(true); $('dlYes').onclick = savedOk;
 $('zoom').oninput = () => {
   const sh = sheet(), sl = sh.slots[sel], ph = photos.get(sl?.pid); if (!ph) return;
   editing();

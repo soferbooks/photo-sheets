@@ -1,5 +1,5 @@
 // Photo Sheets service worker: keeps the app working offline and receives photos shared from other apps.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const FILES = ['./', './index.html', './manifest.webmanifest', './lib/smartcrop.js', './lib/jszip.min.js',
   './lib/face-api.js', './lib/heic-to.js', './model/ssd_mobilenetv1.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
